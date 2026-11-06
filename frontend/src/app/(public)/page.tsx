@@ -92,6 +92,12 @@ export default function HomePage() {
   return (
     <>
       {/* Hero */}
+      {/* FRONTEND FIX (hero image swap, docs/CHANGELOG.md): the image column
+          was briefly widened to md:grid-cols-[1fr_1.3fr] for the new, busier
+          platform-overview collage (see hero-section.tsx), but that made the
+          image dominate the hero too much next to the headline — reverted to
+          the original even 50/50 split. The image still renders at its native
+          16:9 aspect (vs. the old 4/3), just within the same column width. */}
       <HeroSection id="home" className={cn("container grid gap-10 py-14 md:grid-cols-2 md:items-center md:py-20", FRAME_GRID)} />
 
       {/* About */}

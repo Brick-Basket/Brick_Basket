@@ -87,8 +87,13 @@ export function AboutSection({ id, className }: { id?: string; className?: strin
             </>
           )}
         </div>
+        {/* FRONTEND FIX (About image swap, docs/CHANGELOG.md): replaced with a
+            modern two-storey villa exterior at dusk (warm-lit interior
+            visible through the glazing) — a stronger "Who We Are" visual
+            than the previous plain interior shot, same 4/3 aspect so no
+            code change needed beyond the file + alt text. */}
         <ImagePlaceholder
-          alt="Interior of a BrickBasket-built living space"
+          alt="Modern two-storey villa built by BrickBasket, exterior view at dusk"
           src="/images/about-interior.jpg"
         />
       </section>

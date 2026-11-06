@@ -55,10 +55,23 @@ export function HeroSection({ id, className }: { id?: string; className?: string
           <WatchVideoButton embedUrl={INTRO_VIDEO.embedUrl} label={t("hero.watchVideo")} />
         </div>
       </div>
+      {/*
+        FRONTEND FIX (hero image swap, see docs/CHANGELOG.md): replaced with
+        the owner's "End-to-End Construction Management Platform" collage
+        graphic. That source image is a native 1672x941 (16:9), not the
+        4/3 this component defaults to, so `aspect="16/9"` is passed
+        explicitly — at 4/3 (taller/narrower) `object-cover` would crop
+        meaningful chunks off the collage's left/right panels. The hero
+        grid in page.tsx was also widened (image column now gets more of
+        the row than the text column) so this busier, multi-panel image
+        renders large enough to stay legible, instead of being squeezed
+        into the previous even 50/50 split.
+      */}
       <ImagePlaceholder
-        alt="BrickBasket project showcase"
+        alt="BrickBasket end-to-end construction management platform overview"
         src="/images/hero-building.jpg"
-        sizes="(max-width: 768px) 100vw, 50vw"
+        aspect="16/9"
+        sizes="(max-width: 768px) 100vw, 58vw"
         priority
       />
     </section>
