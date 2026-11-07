@@ -15,6 +15,14 @@ import type { StoreRequisition } from "@/types/domain/store-requisition";
  * types is exactly the kind of accidental collision that becomes a real
  * bug the moment either type is ever keyed, cached, or looked up outside
  * its own dedicated adapter.
+ *
+ * `uom` values below use the same predefined codes as
+ * `src/components/ace/ace-uom-config.ts` (`ACE_UOM_CONFIG`/
+ * `ACE_UOM_ORDER`), e.g. `"bag_50kg"` not `"bags"`, `"cu_ft"` not
+ * `"cubic ft"` — migrated from this module's original free-text values
+ * when `StoreRequisitionForm`'s Unit field became a dropdown reusing that
+ * same list (direct owner feedback: "a dropdown of all units should be
+ * there, enable it if already added").
  */
 export const mockStoreRequisitions: StoreRequisition[] = [
   {
@@ -25,7 +33,7 @@ export const mockStoreRequisitions: StoreRequisition[] = [
     requestedByName: "Sana Iqbal",
     requestDate: "2026-08-20",
     material: "cement",
-    uom: "bags",
+    uom: "bag_50kg",
     requestedQuantity: 150,
     approvedIssuedQuantity: 150,
     status: "issued",
@@ -60,7 +68,7 @@ export const mockStoreRequisitions: StoreRequisition[] = [
     requestedByName: "Sana Iqbal",
     requestDate: "2026-09-05",
     material: "sand",
-    uom: "cubic ft",
+    uom: "cu_ft",
     requestedQuantity: 500,
     status: "submitted",
     remarks: "Plastering, external walls.",
@@ -76,7 +84,7 @@ export const mockStoreRequisitions: StoreRequisition[] = [
     requestDate: "2026-09-08",
     material: "other",
     otherMaterialName: "PVC conduit pipes (25mm)",
-    uom: "meters",
+    uom: "meter",
     requestedQuantity: 300,
     status: "rejected",
     remarks: "Electrical conduit routing, first floor.",
@@ -147,7 +155,7 @@ export const mockStoreRequisitions: StoreRequisition[] = [
     requestDate: "2026-08-18",
     material: "other",
     otherMaterialName: "Natural Stone Cladding (Dholpur)",
-    uom: "sq.ft",
+    uom: "sq_ft",
     requestedQuantity: 1_500,
     approvedIssuedQuantity: 1_500,
     status: "issued",

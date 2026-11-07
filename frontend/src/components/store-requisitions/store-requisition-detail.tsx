@@ -24,6 +24,7 @@ import { StoreRequisitionForm } from "@/components/store-requisitions/store-requ
 import { StoreRequisitionStatusTimeline } from "@/components/store-requisitions/store-requisition-status-timeline";
 import { STORE_REQUISITION_STATUS_CONFIG } from "@/components/store-requisitions/store-requisition-status-config";
 import { stockMaterialLabel } from "@/components/stock/stock-material-config";
+import { uomLabel } from "@/components/ace/ace-uom-config";
 import { formatDate, formatDateTime } from "@/lib/utils/format";
 
 /**
@@ -132,14 +133,14 @@ export function StoreRequisitionDetail({ requisitionId }: { requisitionId: strin
           </div>
           <div>
             <dt className="text-xs font-medium uppercase tracking-wide text-ink-muted">Requested Quantity</dt>
-            <dd className="mt-1 text-sm text-ink">{requisition.requestedQuantity} {requisition.uom}</dd>
+            <dd className="mt-1 text-sm text-ink">{requisition.requestedQuantity} {uomLabel(requisition.uom)}</dd>
           </div>
           {requisition.approvedIssuedQuantity !== undefined && (
             <div>
               <dt className="text-xs font-medium uppercase tracking-wide text-ink-muted">
                 {requisition.status === "issued" ? "Issued Quantity" : "Approved to Issue"}
               </dt>
-              <dd className="mt-1 text-sm text-ink">{requisition.approvedIssuedQuantity} {requisition.uom}</dd>
+              <dd className="mt-1 text-sm text-ink">{requisition.approvedIssuedQuantity} {uomLabel(requisition.uom)}</dd>
             </div>
           )}
           {requisition.issueDate && (
@@ -200,7 +201,7 @@ export function StoreRequisitionDetail({ requisitionId }: { requisitionId: strin
                 <div className="flex flex-col gap-3">
                   <div>
                     <Label htmlFor="approved-qty">
-                      Quantity to issue ({requisition.uom}) <span className="text-error">*</span>
+                      Quantity to issue ({uomLabel(requisition.uom)}) <span className="text-error">*</span>
                     </Label>
                     <Input
                       id="approved-qty"
@@ -307,7 +308,7 @@ export function StoreRequisitionDetail({ requisitionId }: { requisitionId: strin
         onClose={() => setConfirmIssue(false)}
         onConfirm={handleIssue}
         title="Record this as issued?"
-        description={`This marks ${requisition.approvedIssuedQuantity ?? "the approved quantity"} ${requisition.uom} as handed over to the site. It does not automatically update the Stock Statement ledger — reconcile that separately.`}
+        description={`This marks ${requisition.approvedIssuedQuantity ?? "the approved quantity"} ${uomLabel(requisition.uom)} as handed over to the site. It does not automatically update the Stock Statement ledger — reconcile that separately.`}
         confirmLabel="Record Issuance"
         loading={issueStatus === "loading"}
         error={issueError}

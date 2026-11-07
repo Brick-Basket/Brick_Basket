@@ -1,5 +1,16 @@
 # Changelog
 
+## Made the Material Requisition "Unit" field a predefined dropdown, reusing ACE's units list
+
+Direct stakeholder request, reviewing the "New Material Requisition" dialog on `/admin/stores/requisitions`: "in this, a dropdown of all units should be there, enable it if already added." The hint that a units dropdown might "already be added" was correct — ACE's own UOM field had already gone through exactly this correction (`ACE_UOM_CONFIG`/`ACE_UOM_ORDER` in `src/components/ace/ace-uom-config.ts`, its own "Document 2 correction": "UOM should be a predefined dropdown, not free text"), and it was the only predefined units list anywhere in this codebase. Rather than inventing a second one, Store (Material) Requisitions now reuses it directly.
+
+- **Type** (`src/types/domain/store-requisition.ts`): `uom` on `StoreRequisition`/`CreateStoreRequisitionInput`/`UpdateStoreRequisitionInput` changed from a plain `string` to `ACEUnitOfMeasure` (imported from `src/types/domain/ace-item.ts`).
+- **`StoreRequisitionForm`** (`src/components/store-requisitions/store-requisition-form.tsx`): the Unit field's free-text `<Input placeholder="bags, kg, cu.ft…">` replaced with a `<Select>` populated from `ACE_UOM_ORDER`/`ACE_UOM_CONFIG`, matching `ACEForm`'s own UOM `<Select>` 1:1. Zod schema's `uom: z.string().min(1, ...)` became `z.enum([...the 10 ACE unit codes...])`.
+- **Display** (`src/components/ace/ace-uom-config.ts`): added a shared `uomLabel(code)` helper (falls back to the raw stored value for any unrecognized code, so display never silently blanks out) and used it everywhere `uom` is rendered as text — `StoreRequisitionTable`'s "Requested Qty." column and `StoreRequisitionDetail`'s quantity readouts, the "Quantity to issue" label, and the issuance confirmation dialog — instead of showing the raw code (e.g. `bag_50kg`) to users.
+- **Mock data** (`src/data/mock/store-requisitions.ts`): all 11 existing seed records' free-text `uom` values migrated to the matching predefined codes (`"bags"` → `"bag_50kg"`, `"cubic ft"` → `"cu_ft"`, `"meters"` → `"meter"`, `"sq.ft"` → `"sq_ft"`; `"kg"`/`"nos"`/`"meter"` already matched), so existing records display and edit correctly rather than showing a blank/mismatched Unit value.
+- **Tests**: `store-requisitions-adapter.test.ts` and `stock-adapter.test.ts`'s store-requisition fixtures updated to use valid codes (`"bag (50kg)"` → `"bag_50kg"`, `"cum"` → `"cu_ft"`, `"unit"` → `"nos"`, `"bag"` → `"bag_50kg"`).
+- **Docs**: `docs/DATA_MODELS.md`'s `StoreRequisition` field table and `docs/API_CONTRACTS.md`'s `POST /api/store-requisitions` request body both updated to document `uom` as the predefined `ACEUnitOfMeasure` enum rather than a bare string.
+
 ## Added Quantity + Amount to the Accepted Cost Estimate (ACE) screen
 
 Direct stakeholder request, reviewing `/admin/supply-chain/ace`: "we should have quantity option as well so that we put quantity, the overall amount should also appear." Until now `ACEItem` was a pure per-unit rate catalog (`rate` in rupees per `uom`, no planned quantity anywhere), with the Add/Edit dialog only collecting Project/Category/Item Description/UOM/Rate/Notes.

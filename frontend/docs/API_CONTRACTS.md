@@ -1295,7 +1295,7 @@ Response `200`: a single `StoreRequisition`. `404` if not found.
 
 ### `POST /api/store-requisitions` — create — `store_requisitions:create`
 
-Request body (frontend type: `CreateStoreRequisitionInput`): `{ projectId, requestDate, material, otherMaterialName?, uom, requestedQuantity, remarks? }`. `otherMaterialName` is required when `material === "other"` (`422` otherwise — enforced both by the form's zod `.superRefine()` and the adapter's `assertOtherMaterialName`). Backend responsibility: assigns `id`, `requisitionNumber` (display reference, `MR-####`), `requestedBy`/`requestedByName` from the authenticated session, and both timestamps; always starts at `status: "draft"`.
+Request body (frontend type: `CreateStoreRequisitionInput`): `{ projectId, requestDate, material, otherMaterialName?, uom, requestedQuantity, remarks? }`. `uom` is one of ACE's predefined `ACEUnitOfMeasure` codes (`kg | sq_ft | nos | meter | mt | sq_mt | bag_50kg | cu_ft | litre | nos_1000`), reused from `src/components/ace/ace-uom-config.ts` rather than free text. `otherMaterialName` is required when `material === "other"` (`422` otherwise — enforced both by the form's zod `.superRefine()` and the adapter's `assertOtherMaterialName`). Backend responsibility: assigns `id`, `requisitionNumber` (display reference, `MR-####`), `requestedBy`/`requestedByName` from the authenticated session, and both timestamps; always starts at `status: "draft"`.
 
 Response `201`: the created `StoreRequisition`.
 

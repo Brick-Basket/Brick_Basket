@@ -23,3 +23,17 @@ export const ACE_UOM_CONFIG: Record<ACEUnitOfMeasure, { label: string }> = {
 };
 
 export const ACE_UOM_ORDER: ACEUnitOfMeasure[] = ["kg", "sq_ft", "nos", "meter", "mt", "sq_mt", "bag_50kg", "cu_ft", "litre", "nos_1000"];
+
+/**
+ * Shared label lookup — also used by the Material (Store) Requisitions
+ * module (`StoreRequisitionForm`/`StoreRequisitionTable`/
+ * `StoreRequisitionDetail`), which reuses this same predefined units list
+ * rather than maintaining its own (direct owner feedback: "a dropdown of
+ * all units should be there, enable it if already added"). Falls back to
+ * the raw stored value for any pre-migration record that somehow still
+ * holds an unrecognized code, so display never silently blanks out.
+ */
+export function uomLabel(code: string): string {
+  return ACE_UOM_CONFIG[code as ACEUnitOfMeasure]?.label ?? code;
+}
+

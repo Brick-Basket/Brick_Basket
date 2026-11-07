@@ -930,7 +930,7 @@ No relationships table entry — reads nine other adapters (the same set `AppNot
 | `requestDate` | `string` (ISO date) | |
 | `material` | `StockMaterial` | reused from Stock Statement (Part 11) — the one place two modules' material vocabularies are *confirmed* to line up, unlike GRN↔Stock (`docs/OPEN_QUESTIONS.md` #32d) |
 | `otherMaterialName` | `string?` | required when `material === "other"`, enforced via `.superRefine()` — this module got the Phase-12 conditional-required fix from the start, rather than repeating the gap Stock/Wastage originally shipped with |
-| `uom` | `string` | |
+| `uom` | `ACEUnitOfMeasure` | predefined dropdown, reusing ACE's own units list (`src/components/ace/ace-uom-config.ts`) rather than free text — direct owner feedback on this screen: "a dropdown of all units should be there, enable it if already added" |
 | `requestedQuantity` | `number` | |
 | `approvedIssuedQuantity` | `number?` | set once Stores approves/issues — may be less than requested |
 | `status` | `StoreRequisitionStatus` | `draft \| submitted \| approved \| rejected \| issued` — frontend-invented vocabulary, §6B names no states; see `docs/STATUS_DEFINITIONS.md` |
