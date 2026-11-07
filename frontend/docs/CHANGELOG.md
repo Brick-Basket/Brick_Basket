@@ -1,5 +1,18 @@
 # Changelog
 
+## Added Admin-composed broadcast notifications (`/admin/notifications`)
+
+Following `claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #3/#6: the existing notification feed (`useNotifications`/`NotificationsAdapter`) is entirely computed — "does this already-existing record need attention" — with no way for an admin to compose and push an arbitrary message. Added as the deliberate complement, not a replacement.
+
+- **`BroadcastNotification`** (new entity, `src/types/domain/broadcast.ts`) — the one genuinely persisted record in the Notifications module; everything else stays a pure render-time derivation. `audience: "all" | "customers" | "staff" | Role` stops at role-level granularity rather than a per-user picker, since there's no backend user directory to pick individual recipients from (only 8 demo personas).
+- **`BroadcastAdapter`/`MockBroadcastAdapter`** (`src/lib/api/adapters/broadcast-adapter.ts`): `list`, `create`. Mock data (`src/data/mock/broadcasts.ts`): two seeded examples (one `"all"`, one `"staff"`) so the sent-history list and the folded-in feeds aren't empty on first load.
+- **`NotificationSeverity`** gained `"success"` (`src/types/domain/notification.ts`) — the reference site's composer offers four severities (Info/Success/Warning/Alert); "Alert" reuses the existing `"urgent"` value rather than adding a fifth nothing else produces.
+- **`NotificationsAdapter.getForUser()`** now also fetches every `BroadcastNotification` and folds in the ones whose `audience` matches the viewing user (new `"broadcast"` category, id `broadcast:<id>`) — the exact same feed every computed rule already contributes to, so a sent broadcast shows up in the topbar bell, `/dashboard`, `/dashboard/notifications`, and `/admin`'s "Needs your attention" section with zero changes to any of those four consumers.
+- **`/admin/notifications`** (`src/components/notifications/broadcast-form.tsx`, gated on `notifications:broadcast` — `admin` only): Send To / Notification Type / Title / Message / Send, plus a "Sent" history list below it.
+- **Docs**: this entry; `docs/NOTIFICATIONS.md`, `docs/DATA_MODELS.md`, `docs/API_CONTRACTS.md`, `docs/MODULES.md`, `docs/ROUTES.md`, `docs/ROLES_AND_PERMISSIONS.md` updated to match.
+
+Verified: `tsc --noEmit` and `eslint .` both clean; confirmed live — sent a new "All Customers"/Alert broadcast and watched it appear instantly at the top of the Sent list with the right badge/audience/timestamp; then, using the two seeded broadcasts (`audience: "all"` and `audience: "staff"`), confirmed the `"all"` one appeared on the customer persona's `/dashboard` feed under "Announcement" while the `"staff"`-only one correctly did not; no console errors.
+
 ## Added a Reports & Analytics page (`/admin/reports`)
 
 Following `claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #5: no portfolio-wide reporting surface — financial and operational totals existed but each was scattered across its own module page (Payments' Portfolio tab, Projects, Leads, Staff), with no single "how's the business doing" view and no admin-facing per-staff workload rollup.

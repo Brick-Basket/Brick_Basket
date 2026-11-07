@@ -43,10 +43,25 @@ export type NotificationCategory =
   | "mrc"
   | "site_update"
   | "payment"
-  | "project_progress";
+  | "project_progress"
+  | "broadcast";
 
-export type NotificationSeverity = "info" | "warning" | "urgent";
+/**
+ * `"success"` added for Admin-composed broadcast notifications
+ * (`claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #3/#6, see
+ * `types/domain/broadcast.ts`) — the reference site's composer offers
+ * four severities (Info/Success/Warning/Alert); every computed rule above
+ * still only ever produces "info"/"warning"/"urgent", so this is additive.
+ */
+export type NotificationSeverity = "info" | "success" | "warning" | "urgent";
 
+/**
+ * `"broadcast"` (added alongside `BroadcastNotification`,
+ * `types/domain/broadcast.ts`) is the one category here backed by a
+ * genuinely persisted record rather than a live derivation — see that
+ * file's header comment and `NotificationsAdapter`'s for how a sent
+ * broadcast gets folded into this same feed for every targeted viewer.
+ */
 export interface AppNotification {
   /** Stable within one computed batch — `${category}:${entityId}[:suffix]` — not a backend-issued id, since nothing is persisted. */
   id: string;

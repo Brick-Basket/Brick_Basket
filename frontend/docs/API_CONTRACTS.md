@@ -1448,6 +1448,28 @@ Permissions: `site_updates:read`/`site_updates:write` are new this pass — `adm
 
 ---
 
+## Broadcast Notifications (implemented, Notifications-module pass)
+
+Frontend files: `src/types/domain/broadcast.ts`, `src/lib/api/adapters/broadcast-adapter.ts` (`BroadcastAdapter`), `src/hooks/use-broadcasts.ts`. Closes `claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #3/#6 — see `BroadcastNotification`'s header comment (`docs/DATA_MODELS.md`) for why this is the one persisted record in a module that is otherwise a pure computed aggregate (`AppNotification`, see that section above).
+
+### `GET /api/broadcasts` — every broadcast ever sent, newest first — `notifications:broadcast`
+
+No query params — `/admin/notifications`'s "Sent" list is the full history, unpaginated (small, mock-sized dataset; see `docs/OPEN_QUESTIONS.md` for the general "unpaginated while small" convention this follows).
+
+Response `200`: `BroadcastNotification[]`.
+
+### `POST /api/broadcasts` — compose and send a new one — `notifications:broadcast`
+
+Request body (frontend type: `CreateBroadcastInput`): `{ title, message, severity, audience }`. `createdByName` is derived server-side from the authenticated session, never a client-supplied value. `422` if `title`/`message` is blank.
+
+Response `201`: the created `BroadcastNotification`.
+
+**Fold-in, not a separate read endpoint**: a sent broadcast does not get its own per-recipient delivery record. `GET /api/notifications` (the existing `AppNotification` feed endpoint — see that section above) must itself fetch every `BroadcastNotification` and include the ones whose `audience` matches the requesting user (`"all"` always; `"customers"`/`"staff"` by the user's own customer/staff split; a specific `Role` only if the user holds it) under a new `category: "broadcast"`, exactly mirroring `NotificationsAdapter.getForUser()`'s own logic on the frontend. There is no "mark as read" or dismiss for a broadcast, same as every other notification category.
+
+Errors: `401` unauthenticated, `403` missing permission, `422` validation.
+
+---
+
 ## Coverage note
 
 Every module that exists in this app has a contract section above (Lead Management through the post-Part-20 stabilization pass's Store Material Requisition addition). Cost Management (Part 18, see the Cost-to-Complete section above) has no contract of its own because it is a deliberate placeholder shell, not because it's undocumented — see `docs/OPEN_QUESTIONS.md` #4. Pricing & Packages Content (above) is the same kind of deliberate placeholder, plus a proposed-but-unconfirmed sketch of what a real contract would look like — see `docs/OPEN_QUESTIONS.md` #65. (BrickBasket final hardening pass — P2 documentation cleanup: this section previously read "Every other module — Not yet implemented," which had gone stale once the modules below it shipped.)

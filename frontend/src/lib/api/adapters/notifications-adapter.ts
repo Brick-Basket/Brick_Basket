@@ -12,6 +12,8 @@ import { mrcAdapter } from "@/lib/api/adapters/mrc-adapter";
 import { projectsAdapter } from "@/lib/api/adapters/projects-adapter";
 import { siteUpdatesAdapter } from "@/lib/api/adapters/site-updates-adapter";
 import { paymentAdapter } from "@/lib/api/adapters/payments-adapter";
+import { broadcastAdapter } from "@/lib/api/adapters/broadcast-adapter";
+import type { BroadcastAudience } from "@/types/domain/broadcast";
 import { getTaxRecordStatus } from "@/components/finance/tax-record-math";
 import { getExecutedQuantity, getPercentComplete, getProgressState, getDelayDays } from "@/components/schedule/schedule-progress-math";
 import { LEAD_SOURCE_CONFIG } from "@/components/leads/lead-source-config";
@@ -92,6 +94,21 @@ function truncate(text: string, maxLength: number): string {
   return text.length > maxLength ? `${text.slice(0, maxLength - 1)}…` : text;
 }
 
+/**
+ * Does a `BroadcastNotification`'s audience target this viewer?
+ * `"all"` always matches; `"customers"`/`"staff"` match the viewer's own
+ * customer/staff split (the same split this adapter's two branches already
+ * use); a specific `Role` matches only a viewer holding that exact role —
+ * see `types/domain/broadcast.ts`'s header comment for why the audience
+ * model stops at this granularity rather than a per-user picker.
+ */
+function broadcastTargetsUser(audience: BroadcastAudience, user: CurrentUser, isCustomer: boolean): boolean {
+  if (audience === "all") return true;
+  if (audience === "customers") return isCustomer;
+  if (audience === "staff") return !isCustomer;
+  return user.roles.includes(audience);
+}
+
 class MockNotificationsAdapter implements NotificationsAdapter {
   async getForUser(user: CurrentUser): Promise<AppNotification[]> {
     await delay(300);
@@ -100,6 +117,22 @@ class MockNotificationsAdapter implements NotificationsAdapter {
     const has = (permission: PermissionKey) => user.permissions.includes(permission);
 
     const notifications: AppNotification[] = [];
+
+    // Admin-composed broadcast notifications (claude/REFERENCE_SITE_ADMIN_AUDIT.md
+    // gap #3/#6) — the one genuinely persisted record this adapter folds
+    // in rather than computes; see BroadcastNotification's header comment.
+    const broadcasts = await broadcastAdapter.list();
+    for (const b of broadcasts) {
+      if (!broadcastTargetsUser(b.audience, user, isCustomer)) continue;
+      notifications.push({
+        id: `broadcast:${b.id}`,
+        category: "broadcast",
+        severity: b.severity,
+        message: `${b.title} — ${truncate(b.message, 80)}`,
+        createdAt: b.createdAt,
+        href: isCustomer ? PORTAL_ROUTES.notifications : ADMIN_ROUTES.notifications,
+      });
+    }
 
     if (isCustomer) {
       if (has("contracts:accept")) {

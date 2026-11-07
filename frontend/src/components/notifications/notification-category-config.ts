@@ -10,6 +10,7 @@ import {
   Camera,
   Wallet,
   TrendingUp,
+  Megaphone,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { NotificationCategory, NotificationSeverity } from "@/types/domain/notification";
@@ -29,11 +30,14 @@ export const NOTIFICATION_CATEGORY_CONFIG: Record<NotificationCategory, { label:
   site_update: { label: "Site Update", icon: Camera },
   payment: { label: "Payment", icon: Wallet },
   project_progress: { label: "Progress", icon: TrendingUp },
+  // Added for Admin-composed broadcast notifications (claude/REFERENCE_SITE_ADMIN_AUDIT.md gap #3/#6) — see broadcast-adapter.ts's header comment.
+  broadcast: { label: "Announcement", icon: Megaphone },
 };
 
 /** `StatusBadge`-style tone per `NotificationSeverity`. */
 export const NOTIFICATION_SEVERITY_TONE: Record<NotificationSeverity, BadgeProps["variant"]> = {
   info: "neutral",
+  success: "success",
   warning: "warning",
   urgent: "error",
 };

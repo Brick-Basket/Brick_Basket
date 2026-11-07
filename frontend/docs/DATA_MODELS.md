@@ -1068,3 +1068,21 @@ An entry is only appended when `progressPercentage` actually changes value — a
 **`CreateStaffMemberInput`** — `{ name, email, phone?, roles }`. **`UpdateStaffMemberInput`** — any subset of the same, all optional.
 
 Relationships: `StaffMember.id → Project.assignedEngineerId` (one staff member, many projects — the existing single-assignee model, unchanged by this pass) backs `/admin/staff`'s per-card "assigned to N projects" count, computed client-side. No relationship to `Lead.assignedTo` beyond sharing the same id space for the 7 persona-matched staff — `assignableStaffDirectory()` is still the source `LeadForm`/`LeadFilters` read from, a known duplication (see adapter header comment) rather than a modeled relationship.
+
+## BroadcastNotification — implemented (new entity, Notifications-module pass)
+
+`src/types/domain/broadcast.ts` · adapter: `src/lib/api/adapters/broadcast-adapter.ts` (`BroadcastAdapter`) · hooks: `src/hooks/use-broadcasts.ts` (`useBroadcasts`, `useCreateBroadcast`). Closes `claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #3/#6 — the admin-composed complement to the existing computed-only `AppNotification` feed (see that type's own header comment for why this is the one genuinely persisted record in the Notifications module).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `string` | yes | `broadcast_<random>` |
+| `title` | `string` | yes | max 80 chars (form-validated) |
+| `message` | `string` | yes | max 500 chars (form-validated) |
+| `severity` | `NotificationSeverity` | yes | `"info" \| "success" \| "warning" \| "urgent"` — `"success"` added by this pass; the compose form labels `"urgent"` as "Alert" to match the reference site's four-option composer |
+| `audience` | `BroadcastAudience` | yes | `"all" \| "customers" \| "staff" \| Role` — see this type's own header comment for why it stops at this granularity rather than a per-user picker |
+| `createdAt` | ISO `string` | yes | set once at send time; never edited (no edit/recall affordance) |
+| `createdByName` | `string` | yes | the sending admin's display name |
+
+**`CreateBroadcastInput`** — `{ title, message, severity, audience }`.
+
+Relationships: none stored — a broadcast isn't owned by or linked to any other entity. At render time, `NotificationsAdapter.getForUser()` folds every broadcast whose `audience` matches the viewing user into that user's own `AppNotification[]` feed under the new `"broadcast"` category (id `broadcast:<id>`), the same feed every other notification rule already contributes to. Verified live: a broadcast sent to `"all"` appeared in a customer persona's `/dashboard` feed; a broadcast sent to `"staff"` did not.
