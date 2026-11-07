@@ -87,6 +87,12 @@ export type PermissionKey =
   | "pricing_content:manage"
   | "site_updates:read"
   | "site_updates:write"
+  | "projects:read"
+  | "projects:write"
+  | "staff:read"
+  | "staff:write"
+  | "reports:read"
+  | "notifications:broadcast"
   | "admin:access";
 
 /** Default role → permission set. CONFIGURABLE — pending client confirmation. */
@@ -140,6 +146,12 @@ export const ROLE_PERMISSIONS: Record<Role, PermissionKey[]> = {
     "pricing_content:manage",
     "site_updates:read",
     "site_updates:write",
+    "projects:read",
+    "projects:write",
+    "staff:read",
+    "staff:write",
+    "reports:read",
+    "notifications:broadcast",
   ],
   customer: ["contracts:read", "contracts:accept", "documents:read", "mrc:read", "mrc:accept", "finance:read", "site_updates:read"],
   project_manager: [
@@ -160,6 +172,10 @@ export const ROLE_PERMISSIONS: Record<Role, PermissionKey[]> = {
     "dpr:write",
     "site_updates:read",
     "site_updates:write",
+    "projects:read",
+    "projects:write",
+    "staff:read",
+    "reports:read",
   ],
   site_engineer: [
     "admin:access",
@@ -171,6 +187,7 @@ export const ROLE_PERMISSIONS: Record<Role, PermissionKey[]> = {
     "store_requisitions:create",
     "site_updates:read",
     "site_updates:write",
+    "projects:read",
   ],
   purchaser: [
     "admin:access",
@@ -199,7 +216,7 @@ export const ROLE_PERMISSIONS: Record<Role, PermissionKey[]> = {
     "store_requisitions:read",
     "store_requisitions:action",
   ],
-  finance: ["admin:access", "finance:read", "finance:write", "po:read", "po:approve:level1"],
+  finance: ["admin:access", "finance:read", "finance:write", "po:read", "po:approve:level1", "reports:read"],
   approver: ["admin:access", "po:read", "po:approve:level1", "po:approve:level2"],
 };
 

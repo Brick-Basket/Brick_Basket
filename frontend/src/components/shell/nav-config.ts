@@ -24,7 +24,11 @@ import {
   FileBarChart,
   TrendingUp,
   Settings2,
+  Settings,
   Camera,
+  UserCog,
+  BarChart3,
+  Megaphone,
 } from "lucide-react";
 import { ADMIN_ROUTES, PORTAL_ROUTES } from "@/lib/constants/routes";
 import type { PermissionKey } from "@/lib/permissions/permissions";
@@ -64,6 +68,7 @@ export const ADMIN_NAV: NavGroup[] = [
     label: "Sales & Contracts",
     items: [
       { label: "Leads", href: ADMIN_ROUTES.leads, icon: Users, permission: "leads:read" },
+      { label: "Projects", href: ADMIN_ROUTES.projects, icon: FolderKanban, permission: "projects:read" },
       { label: "Contracts", href: ADMIN_ROUTES.contracts, icon: FileSignature, permission: "contracts:read" },
       { label: "Documents", href: ADMIN_ROUTES.documents, icon: FileText, permission: "documents:read" },
       { label: "Customers", href: ADMIN_ROUTES.customers, icon: UserCircle, permission: "customers:read" },
@@ -118,6 +123,8 @@ export const ADMIN_NAV: NavGroup[] = [
       { label: "Schedule", href: ADMIN_ROUTES.schedule, icon: CalendarRange, permission: "schedule:read" },
       { label: "Daily Progress (DPR)", href: ADMIN_ROUTES.dpr, icon: NotebookPen, permission: "dpr:read" },
       { label: "Site Updates", href: ADMIN_ROUTES.siteUpdates, icon: Camera, permission: "site_updates:read" },
+      { label: "Staff", href: ADMIN_ROUTES.staff, icon: UserCog, permission: "staff:read" },
+      { label: "Reports & Analytics", href: ADMIN_ROUTES.reports, icon: BarChart3, permission: "reports:read" },
     ],
   },
   {
@@ -142,6 +149,8 @@ export const ADMIN_NAV: NavGroup[] = [
         icon: Settings2,
         permission: "pricing_content:view",
       },
+      { label: "Notifications", href: ADMIN_ROUTES.notifications, icon: Megaphone, permission: "notifications:broadcast" },
+      { label: "Settings", href: ADMIN_ROUTES.settings, icon: Settings },
     ],
   },
 ];

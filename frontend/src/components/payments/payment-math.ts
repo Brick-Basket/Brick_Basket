@@ -54,6 +54,28 @@ export function getContractValue(contract: Contract): number {
  * show 0 received and its full value as "outstanding", which is
  * misleading before it's even been accepted.
  */
+
+/**
+ * A project's total contract value, never stored on `Project` itself —
+ * summed from `getContractValue` across every *accepted* contract tied to
+ * it (a project can have more than one contract: see `contract_1`/`_2`/`_3`
+ * all pointing at `proj_luxury_villa` in `mock/contracts.ts`). Backs the
+ * Projects module (`claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #1) — same
+ * "computed, not stored" convention as `getContractValue` itself.
+ */
+export function getProjectValue(projectId: string, contracts: Contract[]): number {
+  return contracts
+    .filter((c) => c.projectId === projectId && c.status === "accepted")
+    .reduce((sum, c) => sum + getContractValue(c), 0);
+}
+
+/** Sum of every receipt recorded against any of this project's accepted contracts. */
+export function getProjectTotalReceived(projectId: string, contracts: Contract[], payments: Payment[]): number {
+  return contracts
+    .filter((c) => c.projectId === projectId && c.status === "accepted")
+    .reduce((sum, c) => sum + getTotalReceivedForContract(payments, c.id), 0);
+}
+
 export function getOutstandingContracts(contracts: Contract[], payments: Payment[]): OutstandingContractSummary[] {
   const summaries: OutstandingContractSummary[] = [];
   for (const contract of contracts) {

@@ -1,4 +1,4 @@
-import type { Project, UpdateProjectInput } from "@/types/domain/project";
+import type { CreateProjectInput, Project, UpdateProjectInput } from "@/types/domain/project";
 import type { ProjectProgressLogEntry } from "@/types/domain/project-progress-log";
 import { mockProjects } from "@/data/mock/projects";
 
@@ -55,6 +55,12 @@ export interface ProjectActor {
 export interface ProjectsAdapter {
   list(params?: { customerId?: string }): Promise<Project[]>;
   get(id: string): Promise<Project | null>;
+  /**
+   * Create a project directly from the admin Projects module
+   * (`claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #1) — added this pass, the
+   * first real write path onto this entity beyond `progressPercentage`.
+   */
+  create(input: CreateProjectInput, actor: ProjectActor): Promise<Project>;
   update(id: string, patch: UpdateProjectInput, actor: ProjectActor): Promise<Project>;
   /** This project's `progressPercentage` audit trail, newest first. */
   listProgressLog(projectId: string): Promise<ProjectProgressLogEntry[]>;
@@ -73,6 +79,25 @@ class MockProjectsAdapter implements ProjectsAdapter {
   async get(id: string): Promise<Project | null> {
     await delay(150);
     return this.projects.find((p) => p.id === id) ?? null;
+  }
+
+  async create(input: CreateProjectInput, _actor: ProjectActor): Promise<Project> {
+    await delay(400);
+    const project: Project = {
+      id: `proj_${Math.random().toString(36).slice(2, 10)}`,
+      name: input.name,
+      location: input.location,
+      customerId: input.customerId,
+      status: input.status ?? "planning",
+      plotSizeSqft: input.plotSizeSqft,
+      builtUpAreaSqft: input.builtUpAreaSqft,
+      startDate: input.startDate,
+      expectedCompletionDate: input.expectedCompletionDate,
+      assignedEngineerId: input.assignedEngineerId,
+      progressPercentage: 0,
+    };
+    this.projects = [project, ...this.projects];
+    return project;
   }
 
   async update(id: string, patch: UpdateProjectInput, actor: ProjectActor): Promise<Project> {

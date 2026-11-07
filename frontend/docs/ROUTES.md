@@ -39,6 +39,8 @@ All routes exist as real files from Part 1 onward (placeholder page + correct la
 |---|---|---|
 | `/admin` | Ops dashboard | 3 |
 | `/admin/leads` | Lead Management | 4 |
+| `/admin/projects` | Projects module — list (card grid, search/status filter, "New Project") | Projects-module pass |
+| `/admin/projects/[id]` | Project detail — 4 tabs: Overview & Timeline / Progress Updates / Payments / Documents | Projects-module pass |
 | `/admin/contracts` | Contract Management — list | 5 |
 | `/admin/contracts/new` | Create contract | 5 |
 | `/admin/contracts/[id]` | Contract detail | 5 |

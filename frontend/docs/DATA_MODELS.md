@@ -1010,19 +1010,25 @@ Frontend files: `src/types/domain/site-update.ts`, `src/lib/api/adapters/site-up
 
 Not owner-confirmed, tracked in `docs/OPEN_QUESTIONS.md`: file size/type limits (same open question as Document Management's #8); whether `relatedWorkItem` should become a real FK into Schedule/DPR once those modules' own IDs are stable; whether staff should be able to delete an individual update (there's no delete action anywhere in this module today, staff- or admin-side).
 
-## Project — implemented (minimal shape since Part 3; `progressPercentage` added in the Customer Module pass)
+## Project — implemented (own admin module as of the Projects-module pass; `progressPercentage` added in the Customer Module pass)
 
-`src/types/domain/project.ts` · adapter: `src/lib/api/adapters/projects-adapter.ts` (`ProjectsAdapter` — added in the post-Part-20 stabilization pass, Phase 10, to close a Component→hook→adapter boundary gap; extended with `update`/`listProgressLog` in the Customer Module pass) · hooks: `src/hooks/use-projects.ts` (`useProjects`, `useProject`, `useUpdateProjectProgress`, `useProjectProgressLog`).
+`src/types/domain/project.ts` · adapter: `src/lib/api/adapters/projects-adapter.ts` (`ProjectsAdapter` — added in the post-Part-20 stabilization pass, Phase 10, to close a Component→hook→adapter boundary gap; extended with `update`/`listProgressLog` in the Customer Module pass, `create` in the Projects-module pass) · hooks: `src/hooks/use-projects.ts` (`useProjects`, `useProject`, `useCreateProject`, `useUpdateProject`, `useUpdateProjectProgress`, `useProjectProgressLog`).
 
-`Project` has never had its own entry in this file before now — by design, per its own header comment, it is "intentionally a thin slice... each later module will extend this file with the fields it needs rather than duplicating a parallel type," and no single part ever owned it end to end. 69+ call sites across the app still import `mockProjects` directly rather than going through this adapter — tracked as a separate, pre-existing migration gap, `docs/OPEN_QUESTIONS.md` #44.
+`Project` was "intentionally a thin slice" with no admin surface of its own from Part 3 through the stabilization pass, per its own header comment. The Projects-module pass (see `claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #1) gave it one — `/admin/projects` (list) and `/admin/projects/[id]` (detail, 4 tabs: Overview & Timeline / Progress Updates / Payments / Documents) — and extended the type with the fields that surface needed. None of it overlaps `Contract`: a project's *value* stays computed from its contracts' line items (`getProjectValue`, `src/components/payments/payment-math.ts`), never duplicated onto `Project` itself. 69+ call sites across the app still import `mockProjects` directly rather than going through this adapter — tracked as a separate, pre-existing migration gap, `docs/OPEN_QUESTIONS.md` #44.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `id` / `name` / `location` | `string` | yes | |
 | `customerId` | `string` | no | distinguishes "my projects" for a customer session in the portal shell |
 | `progressPercentage` | `number` (0–100) | no | **added in the Customer Module pass** — a snapshot, not computed on every read; refreshed only when `ProjectsAdapter.update` is called (staff typing a value directly, or accepting the Schedule-computed suggestion below) |
+| `status` | `ProjectStatus` (`"planning"\|"in_progress"\|"on_hold"\|"completed"`) | no | **added in the Projects-module pass.** FRONTEND IMPLEMENTATION DECISION, not owner-confirmed. Defaults to `"planning"` on create |
+| `plotSizeSqft` / `builtUpAreaSqft` | `number` | no | **added in the Projects-module pass** — technical specs, admin-entered at creation |
+| `startDate` / `expectedCompletionDate` | `string` (`YYYY-MM-DD`) | no | **added in the Projects-module pass** |
+| `assignedEngineerId` | `string` | no | **added in the Projects-module pass** — a staff id from `assignableStaffDirectory()` (`src/lib/auth/mock-users.ts`); `undefined` means unassigned |
 
-**`UpdateProjectInput`** — intentionally narrow: `progressPercentage` is the *only* editable field through this app today. Shape: `{ progressPercentage?, source?: "manual" | "schedule_computed", reason?: string }`. `source` defaults to `"manual"` when omitted (true of every call site that existed before this pass). `reason` is free text, required by the UI layer (not the adapter) when `manualProgressNeedsReason()` says so — see below.
+**`CreateProjectInput`** (new, Projects-module pass) — `{ name, location, customerId?, status?, plotSizeSqft?, builtUpAreaSqft?, startDate?, expectedCompletionDate?, assignedEngineerId? }`. Only `name`/`location` are required; everything else can be filled in later from the detail page.
+
+**`UpdateProjectInput`** — broadened in the Projects-module pass from "only `progressPercentage`" to also cover `name`/`location`/`customerId`/`status`/`plotSizeSqft`/`builtUpAreaSqft`/`startDate`/`expectedCompletionDate`/`assignedEngineerId`. Shape: `{ ...any of the above, progressPercentage?, source?: "manual" | "schedule_computed", reason?: string }`. `source`/`reason` are stamped onto a `ProjectProgressLogEntry` only when `progressPercentage` is part of the same patch — unchanged from before this pass. `source` defaults to `"manual"` when omitted (true of every call site that existed before the Customer Module pass). `reason` is free text, required by the UI layer (not the adapter) when `manualProgressNeedsReason()` says so — see below.
 
 **Robust progress mapping** — a follow-up on top of the initial Customer Module build. The field's type didn't change, but it's no longer a bare manually-typed number:
 

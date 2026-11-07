@@ -187,17 +187,21 @@ Frontend files: `src/types/domain/customer.ts`, `src/lib/api/adapters/customers-
 
 Errors (all Customer endpoints): `401` unauthenticated, `403` missing permission, `404` unknown customer, `422` validation (e.g. invalid email).
 
-### Project — read + narrow progress update (Customer Module pass + robust progress mapping follow-up)
+### Project — own admin module as of the Projects-module pass (was: read + narrow progress update only, Customer Module pass + robust progress mapping follow-up)
 
-Frontend files: `src/types/domain/project.ts`, `src/lib/api/adapters/projects-adapter.ts` (`ProjectsAdapter`), `src/hooks/use-projects.ts`. `Project` itself has no dedicated Part — see `docs/DATA_MODELS.md`'s header note on this section.
+Frontend files: `src/types/domain/project.ts`, `src/lib/api/adapters/projects-adapter.ts` (`ProjectsAdapter`), `src/hooks/use-projects.ts`. `Project` itself has no dedicated Part — see `docs/DATA_MODELS.md`'s header note on this section. The Projects-module pass (`claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #1) added `/admin/projects` (list) and `/admin/projects/[id]` (detail) and, with them, this entity's first real create path.
 
 `GET /api/projects` — authenticated, no additional permission gate (a customer session is still expected to only ever request/receive its own, via `customerId`). Query params: `customerId?`. Response `200`: `Project[]`.
 
 `GET /api/projects/:id` — same access rule. Response `200`: `Project`. `404` if not found.
 
-`PATCH /api/projects/:id` — `customers:write` (only staff can edit progress today; there is no customer-facing write path for this field). Request body (frontend type: `UpdateProjectInput`): `{ progressPercentage?, source?: "manual" | "schedule_computed", reason? }`. Backend responsibility: on an actual value change, atomically (a) updates `Project.progressPercentage` and (b) appends one `ProjectProgressLogEntry` (`previousPercentage`, `newPercentage`, `source`, `reason?`, `changedBy`/`changedByName` from the authenticated session, `changedAt`) — the frontend's mock adapter does both as separate in-memory writes; a real backend should treat this as one transaction. A no-op call (`progressPercentage` unchanged) should write nothing — neither the Project row nor a log entry. `404` if not found, `422` if `progressPercentage` is outside 0–100.
+`POST /api/projects` — **new, Projects-module pass.** `projects:write` (admin, project_manager). Request body (frontend type: `CreateProjectInput`): `{ name, location, customerId?, status?, plotSizeSqft?, builtUpAreaSqft?, startDate?, expectedCompletionDate?, assignedEngineerId? }`. Only `name`/`location` required. Response `201`: the created `Project`, `status` defaulted to `"planning"` and `progressPercentage` to `0` when omitted. `422` on missing required fields.
+
+`PATCH /api/projects/:id` — **broadened in the Projects-module pass.** `projects:write` for the new fields (`name`/`location`/`customerId`/`status`/`plotSizeSqft`/`builtUpAreaSqft`/`startDate`/`expectedCompletionDate`/`assignedEngineerId`); `customers:write` remains the gate specifically for `progressPercentage` (unchanged — only staff can edit progress, no customer-facing write path for that one field). Request body (frontend type: `UpdateProjectInput`): any of the above, plus `{ progressPercentage?, source?: "manual" | "schedule_computed", reason? }`. Backend responsibility for the `progressPercentage` path specifically, unchanged from before this pass: on an actual value change, atomically (a) updates `Project.progressPercentage` and (b) appends one `ProjectProgressLogEntry` (`previousPercentage`, `newPercentage`, `source`, `reason?`, `changedBy`/`changedByName` from the authenticated session, `changedAt`) — the frontend's mock adapter does both as separate in-memory writes; a real backend should treat this as one transaction. A no-op call (`progressPercentage` unchanged) should write nothing — neither the Project row nor a log entry. `404` if not found, `422` if `progressPercentage` is outside 0–100.
 
 `GET /api/projects/:id/progress-log` — `customers:read`. Response `200`: `ProjectProgressLogEntry[]`, newest first. **No endpoint exists to create an entry directly** — every entry is only ever a side effect of `PATCH /api/projects/:id` above.
+
+**No dedicated "project value" endpoint** — a project's total contract value (shown on the list and detail pages) is computed client-side from `GET /api/contracts?projectId=:id&status=accepted`, the same `getContractValue` math `OutstandingContractSummary` already uses, summed across every matching contract (`getProjectValue`, `src/components/payments/payment-math.ts`). The detail page's Payments tab likewise reuses `GET /api/contracts?projectId=:id`, `GET /api/payments?projectId=:id&direction=receipt`, and `GET /api/documents?projectId=:id` — no new endpoints needed for any of the 4 detail tabs.
 
 ---
 
