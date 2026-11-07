@@ -1,5 +1,15 @@
 # Changelog
 
+## Added a Reports & Analytics page (`/admin/reports`)
+
+Following `claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #5: no portfolio-wide reporting surface — financial and operational totals existed but each was scattered across its own module page (Payments' Portfolio tab, Projects, Leads, Staff), with no single "how's the business doing" view and no admin-facing per-staff workload rollup.
+
+- **`/admin/reports`** (`src/app/(internal)/admin/reports/page.tsx`) — gated on the existing `reports:read` permission (held by `admin`, `project_manager`, `finance` — reserved for this exact gap by the Projects-module pass, so no permission changes were needed). Four `MetricCard` stat tiles (Total Contract Value, Collected, Active Projects, Lead Conversion) plus two panels: Project Portfolio Status (a bar per `ProjectStatus`, count and share of total) and Staff Workload (a bar per staff member, sorted by assigned-project count descending).
+- **No new data model or adapter** — this page is a pure read-side composition of data already modeled and fetched elsewhere: `getPortfolioTotals` (added for the Payments Portfolio tab) supplies the two money figures; Active Projects counts `Project.status === "in_progress"`; Lead Conversion is `converted / total` over every lead ever logged (`useLeads` with a page size large enough to cover all of them, since the leads list is normally paginated); Staff Workload reuses the same `assignedEngineerId`-counting approach already verified correct on the `/admin/staff` page, just sorted and bar-charted instead of shown per-card.
+- **Docs**: this entry; `docs/MODULES.md`, `docs/ROUTES.md`, `docs/ROLES_AND_PERMISSIONS.md` updated to match.
+
+Verified: `tsc --noEmit` and `eslint .` both clean; confirmed live — Total Contract Value (₹4,09,05,400) and Collected (₹7,00,000) match the already-verified Portfolio Payments tab totals exactly; Active Projects (4) matches the Project Portfolio Status panel's own "In Progress" count; Lead Conversion (14%) is 2 of 14 leads; Project Portfolio Status shows all four statuses (Planning 1, In Progress 4, On Hold 1, Completed 0) summing to 6 projects; Staff Workload lists all 9 staff with Sana Iqbal (3) and Karan Mehta (2) on top, matching the Staff module's already-verified counts exactly; no console errors.
+
 ## Added a Staff Management module (`/admin/staff`)
 
 Following `claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #2/#4: no `/admin/staff` route, no staff list/add-staff page, no way to see a staff member's current workload — engineers/contractors existed only as demo login personas with roles.

@@ -53,6 +53,7 @@ All routes exist as real files from Part 1 onward (placeholder page + correct la
 | `/admin/customers/[id]` | Customer detail — profile, per-linked-project progress (%) editor, Payments, Progress Photographs | Customer Module, post-Part-20 |
 | `/admin/customers/[id]/edit` | Edit customer profile | Customer Module, post-Part-20 |
 | `/admin/staff` | Staff Management — roster card grid, search/role filter, "Add Staff Member" | Staff-module pass |
+| `/admin/reports` | Reports & Analytics — portfolio stat tiles, project-status breakdown, staff workload | Reports-module pass |
 | `/admin/supply-chain/ace` | Accepted Cost Estimate — list + create/edit dialog (permission-gated) | 8 |
 | `/admin/supply-chain/requisitions` | Purchase/Material Requisition — list | 8 |
 | `/admin/supply-chain/requisitions/new` | Create requisition | 8 |
