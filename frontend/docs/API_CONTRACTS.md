@@ -203,6 +203,24 @@ Frontend files: `src/types/domain/project.ts`, `src/lib/api/adapters/projects-ad
 
 **No dedicated "project value" endpoint** — a project's total contract value (shown on the list and detail pages) is computed client-side from `GET /api/contracts?projectId=:id&status=accepted`, the same `getContractValue` math `OutstandingContractSummary` already uses, summed across every matching contract (`getProjectValue`, `src/components/payments/payment-math.ts`). The detail page's Payments tab likewise reuses `GET /api/contracts?projectId=:id`, `GET /api/payments?projectId=:id&direction=receipt`, and `GET /api/documents?projectId=:id` — no new endpoints needed for any of the 4 detail tabs.
 
+**Portfolio-level Payments rollup, Staff-module pass's sibling addition (`claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #3):** the new Portfolio tab on `/admin/finance/payments` also needs no dedicated endpoint — it's `GET /api/contracts?status=accepted` (unfiltered by project) plus `GET /api/payments?direction=receipt` (unpaginated), rolled up client-side per project (`getProjectPaymentsSummaries`/`getPortfolioTotals`, `src/components/payments/payment-math.ts`).
+
+### StaffMember — new entity, Staff-module pass
+
+Frontend files: `src/types/domain/staff.ts`, `src/lib/api/adapters/staff-adapter.ts` (`StaffAdapter`), `src/hooks/use-staff.ts`. Closes `claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #2/#4 — see that file's header comment for why this is a new entity, deliberately kept separate from the `DEMO_USERS` login fixture (`src/lib/auth/mock-users.ts`) rather than an extension of it.
+
+`GET /api/staff` — `staff:read`. Response `200`: `StaffMember[]`. Takes no query params — `/admin/staff` filters/searches client-side over the full roster, same convention as `GET /api/customers`.
+
+`GET /api/staff/:id` — `staff:read`. Response `200`: `StaffMember`. `404` if not found.
+
+`POST /api/staff` — `staff:write`. Request body (frontend type: `CreateStaffMemberInput`): `{ name, email, phone?, roles: Role[] }` — `roles` must be non-empty and may hold more than one `Role` (minus `"customer"`). Response `201`: the created `StaffMember`. `422` if `name`/`email` missing or `roles` is empty.
+
+`PATCH /api/staff/:id` — `staff:write`. Request body (frontend type: `UpdateStaffMemberInput`): any subset of `{ name?, email?, phone?, roles? }`. Sets `updatedAt`. `404` if not found.
+
+**No "assign to project" endpoint of its own** — assigning a staff member to a project is still `PATCH /api/projects/:id` with `assignedEngineerId` (above), this app's one existing single-assignee model; `/admin/staff`'s per-card "assigned to N projects" count is computed client-side by counting `Project.assignedEngineerId` matches across `GET /api/projects`, not a new query.
+
+Errors (all Staff endpoints): `401` unauthenticated, `403` missing permission, `404` unknown staff member, `422` validation (e.g. invalid email, empty `roles`).
+
 ---
 
 ## Drawing & Document Management (Part 6)

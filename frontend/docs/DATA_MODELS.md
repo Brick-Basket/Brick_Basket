@@ -1053,3 +1053,18 @@ See `src/components/customers/customer-project-progress.tsx` (the staff-editable
 | `changedAt` | ISO `string` | |
 
 An entry is only appended when `progressPercentage` actually changes value — a no-op `update` call writes nothing. **No backend endpoint exists for this log yet** — a real backend should persist it server-side as part of `PATCH /api/projects/:id`'s own transaction, not as a separate client-maintained log; see `docs/API_CONTRACTS.md`.
+
+## StaffMember — implemented (new entity, Staff-module pass)
+
+`src/types/domain/staff.ts` · adapter: `src/lib/api/adapters/staff-adapter.ts` (`StaffAdapter`) · hooks: `src/hooks/use-staff.ts` (`useStaffDirectory`, `useCreateStaffMember`, `useUpdateStaffMember`). Closes `claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #2/#4 — see this file's own header comment for why it's a new entity rather than an extension of `DEMO_USERS` (`src/lib/auth/mock-users.ts`), the login/auth fixture `assignableStaffDirectory()` still reads directly (not migrated onto this adapter in this pass — same kind of deliberate, documented migration gap as `Project`'s 69+ `mockProjects` call sites, `docs/OPEN_QUESTIONS.md` #44).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` / `name` / `email` | `string` | yes | the 7 seeded staff with a matching login persona reuse that persona's id (`u_pm`, `u_engineer`, …) so `Project.assignedEngineerId`/`Lead.assignedTo` keep resolving to the same person |
+| `phone` | `string` | no | |
+| `roles` | `Role[]` | yes, non-empty | this app's own `Role` union (`src/lib/permissions/permissions.ts`), minus `"customer"` — a staff member can hold more than one role (see `staff_lina_thomas` in the mock data), unlike the reference site's single Engineer/Contractor/Admin dropdown |
+| `createdAt` / `updatedAt` | ISO `string` | yes | |
+
+**`CreateStaffMemberInput`** — `{ name, email, phone?, roles }`. **`UpdateStaffMemberInput`** — any subset of the same, all optional.
+
+Relationships: `StaffMember.id → Project.assignedEngineerId` (one staff member, many projects — the existing single-assignee model, unchanged by this pass) backs `/admin/staff`'s per-card "assigned to N projects" count, computed client-side. No relationship to `Lead.assignedTo` beyond sharing the same id space for the 7 persona-matched staff — `assignableStaffDirectory()` is still the source `LeadForm`/`LeadFilters` read from, a known duplication (see adapter header comment) rather than a modeled relationship.

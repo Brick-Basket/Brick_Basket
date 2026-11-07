@@ -9,6 +9,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2, AlertTriangle } from "lucide-react";
 import { useSession } from "@/components/providers/auth-provider";
 import { demoUserDirectory } from "@/lib/auth/mock-users";
+import { ROLE_LABELS } from "@/lib/permissions/role-labels";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/ui/form-field";
@@ -29,17 +30,6 @@ const loginFormSchema = z.object({
 });
 
 type LoginFormValues = z.infer<typeof loginFormSchema>;
-
-const ROLE_LABELS: Record<string, string> = {
-  admin: "Admin",
-  customer: "Customer",
-  project_manager: "Project Manager",
-  site_engineer: "Site Engineer",
-  purchaser: "Purchaser",
-  store_personnel: "Store Personnel",
-  finance: "Finance",
-  approver: "Approver",
-};
 
 function homeForRoles(roles: string[]) {
   return roles.includes("customer") ? PORTAL_ROUTES.home : ADMIN_ROUTES.home;
