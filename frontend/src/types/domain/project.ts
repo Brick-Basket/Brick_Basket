@@ -38,11 +38,15 @@ export interface Project {
   /** Distinguishes "my projects" for a customer session in the portal shell. */
   customerId?: string;
   /**
-   * 0–100. Set either by staff typing a number directly, or by accepting
-   * the Schedule-computed suggestion — see this file's header comment and
-   * `project-progress.ts`. Not computed automatically on every read: it's
-   * a snapshot, refreshed only when someone (or the "Use computed value"
-   * action) writes a new value through `ProjectsAdapter.update`.
+   * 0–100. For a project with Schedule activities, this is written
+   * automatically — `ScheduleAdapter.syncProjectProgress` recomputes it
+   * from Schedule's own data and writes it through `ProjectsAdapter.update`
+   * every time Schedule changes, no staff action needed (see that
+   * method's doc comment and `project-progress.ts`'s automatic-sync pass
+   * header note). A project with no Schedule activities at all keeps
+   * relying on a staff member typing a number directly from the Customer
+   * Module. Either way it's still a snapshot, not computed on every read —
+   * it only changes when one of those two write paths actually fires.
    */
   progressPercentage?: number;
 

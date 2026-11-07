@@ -275,7 +275,7 @@ class MockDPRAdapter implements DPRAdapter {
       for (const pair of oldLinkedPairs) {
         const key = `${pair.activityId}::${pair.sourceKey}`;
         if (newLinkedPairKeys.has(key)) continue; // still the same contribution — pushScheduleUpdates below will correct it in place
-        await scheduleAdapter.removeProgressBySource(pair.activityId, "dpr", pair.sourceKey);
+        await scheduleAdapter.removeProgressBySource(pair.activityId, "dpr", pair.sourceKey, actor);
       }
 
       // Re-pushes to Schedule for every linked line in the new set — see

@@ -16,21 +16,34 @@ import type { Project } from "@/types/domain/project";
 
 /**
  * Per-project progress editor for the Customer Module's "Projects &
- * Progress" card — extracted out of `customer-detail.tsx` and
- * substantially extended in the "robust progress mapping" follow-up pass
- * (see docs/OPEN_QUESTIONS.md and `src/lib/utils/project-progress.ts`'s
- * header comment for the full writeup of *why*).
+ * Progress" card — extracted out of `customer-detail.tsx`, substantially
+ * extended in the "robust progress mapping" follow-up pass, and changed
+ * again in the automatic-sync pass (owner follow-up: "is there anything we
+ * can do to make it better" on the Schedule <-> Project progress
+ * connection — see docs/OPEN_QUESTIONS.md and
+ * `src/lib/utils/project-progress.ts`'s header comment for the full
+ * writeup of *why*).
  *
  * In one sentence: `Project.progressPercentage` is still the one field
  * that actually renders, but it's no longer just a number someone typed in
  * a box with no basis and no record of changing. Where the project has
- * Schedule activities (Part 13), this component also computes a
- * duration-weighted suggestion from that module's own real quantity/
- * progress data and surfaces it alongside the manual value, with a
- * one-click "Use this value" action; any manual edit that departs from
- * that suggestion by a lot, or moves the number backwards, asks for a
- * short reason; and every change — computed or manual — is kept in an
- * audit trail staff can expand right here.
+ * Schedule activities (Part 13), that module's own real quantity/progress
+ * data now writes straight into this field automatically, the moment
+ * anyone updates Schedule — see `ScheduleAdapter.syncProjectProgress` —
+ * with no staff action needed here at all; this component just shows the
+ * computed figure (and its breakdown) for transparency, there is no longer
+ * a "Use this value" button to click because there is nothing left to
+ * accept. Manual entry (the pencil / "Update Progress" button below)
+ * still exists for a project with no Schedule activities at all, or to
+ * correct something by hand — but on a project that *does* have Schedule
+ * data, a manual edit only holds until the next real Schedule update comes
+ * in, which recomputes and overwrites it again automatically; any manual
+ * edit that departs from the current computed suggestion by a lot, or
+ * moves the number backwards, still asks for a short reason, and every
+ * change — automatic or manual — is kept in an audit trail staff can
+ * expand right here (an automatic one is attributed to whichever staff
+ * member's Schedule update triggered it, or to "Schedule (automatic)" for
+ * the one DPR-reconciliation path that has no actor of its own to hand).
  *
  * One component instance per project (same reasoning as before this pass):
  * `useUpdateProjectProgress`/`useProjectProgressLog`/`useScheduleBasedProgress`
@@ -76,13 +89,6 @@ export function CustomerProjectProgress({ project }: { project: Project }) {
       setReason("");
       if (historyOpen) refetchHistory();
     }
-  };
-
-  const handleUseComputed = async () => {
-    if (!session || !computed) return;
-    const actor = { id: session.user.id, name: session.user.name };
-    const result = await submit(project.id, { progressPercentage: computed.percentage, source: "schedule_computed" }, actor);
-    if (result && historyOpen) refetchHistory();
   };
 
   return (
@@ -167,11 +173,12 @@ export function CustomerProjectProgress({ project }: { project: Project }) {
               </button>
             </div>
             {computed.percentage !== pct && (
-              <PermissionGuard permission="customers:write">
-                <Button size="sm" variant="outline" onClick={handleUseComputed} disabled={status === "loading"}>
-                  Use this value
-                </Button>
-              </PermissionGuard>
+              // Schedule writes straight into `progressPercentage` the moment
+              // someone updates it (`ScheduleAdapter.syncProjectProgress`) — a
+              // lingering mismatch here means only that someone manually
+              // overrode it after that last automatic write, not that a sync
+              // step was skipped. No button: there's nothing left to "accept."
+              <span className="text-xs italic text-ink-muted">Manually overridden — will sync again on the next Schedule update</span>
             )}
           </div>
           {breakdownOpen && (

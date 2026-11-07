@@ -8,6 +8,18 @@ import type {
 import { mockScheduleActivities } from "@/data/mock/schedule-activities";
 import { mockScheduleProgress } from "@/data/mock/schedule-progress";
 import { validateMonthlyPlan } from "@/components/schedule/schedule-monthly-plan-math";
+import { computeScheduleBasedProgress } from "@/lib/utils/project-progress";
+import { projectsAdapter } from "./projects-adapter";
+
+/**
+ * Fallback actor for an automatic project-progress sync triggered by
+ * `removeProgressBySource` when its caller passes no `actor` — see that
+ * method and `syncProjectProgress`'s doc comments. Surfaces in
+ * `ProjectProgressLogEntry.changedByName` exactly like this, so it's
+ * visibly distinguishable from a real staff member's name in the history
+ * list (`CustomerProjectProgress`'s "History" panel).
+ */
+const SYSTEM_ACTOR: { id: string; name: string } = { id: "system", name: "Schedule (automatic)" };
 
 /**
  * Adapter boundary for Project Schedule + Tracking (Part 13).
@@ -24,6 +36,32 @@ import { validateMonthlyPlan } from "@/components/schedule/schedule-monthly-plan
  *   GET    /api/schedule-activities/:id/progress        — this activity's progress log
  *   GET    /api/schedule-activities/progress-summary?activityIds=a,b,c — bulk progress for several activities in one call (Phase 3 — replaces N calls to the endpoint above)
  *   POST   /api/schedule-activities/:id/progress        — record a new cumulative progress reading (schedule:write)
+ */
+/**
+ * AUTOMATIC PROJECT-PROGRESS SYNC (owner follow-up: "is there anything we
+ * can do to make it better" — the Customer Module's manual "accept the
+ * Schedule suggestion" step, per owner's explicit choice, is replaced by
+ * an automatic one). Every mutation below that can change a project's
+ * duration-weighted Schedule completion (`computeScheduleBasedProgress`,
+ * `src/lib/utils/project-progress.ts`) — a new/edited activity, or a new/
+ * edited/removed progress reading — now calls `syncProjectProgress`
+ * (private, below) afterward, which recomputes that figure from this
+ * adapter's own current in-memory state and, if it actually changed,
+ * writes it straight into `Project.progressPercentage` via
+ * `projectsAdapter.update(..., { source: "schedule_computed" })`. That
+ * keeps the existing audit trail (`ProjectProgressLogEntry` — who, when,
+ * previous -> new, source) exactly as it was; the only thing that changed
+ * is WHO triggers a "schedule_computed" write: the actor who just touched
+ * Schedule, automatically, rather than a staff member separately opening
+ * that project's Customer record and clicking "Use this value." A project
+ * with no Schedule activities at all is untouched by this — it keeps
+ * relying on `CustomerProjectProgress`'s manual entry, same as before.
+ * Cross-adapter composition like this is an established pattern in this
+ * codebase (DPR already calls this same adapter's
+ * `upsertProgressFromSource`/`removeProgressBySource`; Cost-to-Complete
+ * composes RFQ/PO/ACE) — this file importing `projectsAdapter` directly
+ * introduces no new dependency direction (`projects-adapter.ts` imports
+ * nothing from here), so there is no circular-import risk.
  */
 export interface ScheduleActor {
   id: string;
@@ -103,7 +141,7 @@ export interface ScheduleAdapter {
    * `docs/WORKFLOWS.md`'s DPR section for the full reconciliation contract
    * a real backend must implement transactionally alongside `PATCH /api/dprs/:id`.
    */
-  removeProgressBySource(activityId: string, sourceType: "dpr", sourceKey: string): Promise<void>;
+  removeProgressBySource(activityId: string, sourceType: "dpr", sourceKey: string, actor?: ScheduleActor): Promise<void>;
 }
 
 /**
@@ -149,7 +187,7 @@ class MockScheduleAdapter implements ScheduleAdapter {
     return this.activities.find((a) => a.id === id) ?? null;
   }
 
-  async create(input: CreateScheduleActivityInput, _actor: ScheduleActor): Promise<ScheduleActivity> {
+  async create(input: CreateScheduleActivityInput, actor: ScheduleActor): Promise<ScheduleActivity> {
     await delay(400);
     const monthlyPlan = input.monthlyPlan ?? [];
     const monthlyPlanError = validateMonthlyPlan(input.quantity, monthlyPlan);
@@ -172,10 +210,11 @@ class MockScheduleAdapter implements ScheduleAdapter {
       updatedAt: now,
     };
     this.activities = [...this.activities, activity];
+    await this.syncProjectProgress(activity.projectId, actor);
     return activity;
   }
 
-  async update(id: string, patch: UpdateScheduleActivityInput, _actor: ScheduleActor): Promise<ScheduleActivity> {
+  async update(id: string, patch: UpdateScheduleActivityInput, actor: ScheduleActor): Promise<ScheduleActivity> {
     await delay(350);
     const activity = this.mustFind(id);
     const updated: ScheduleActivity = { ...activity, ...patch, updatedAt: new Date().toISOString() };
@@ -187,6 +226,7 @@ class MockScheduleAdapter implements ScheduleAdapter {
     const monthlyPlanError = validateMonthlyPlan(updated.quantity, updated.monthlyPlan);
     if (monthlyPlanError) throw new Error(monthlyPlanError);
     this.activities = this.activities.map((a) => (a.id === id ? updated : a));
+    await this.syncProjectProgress(updated.projectId, actor);
     return updated;
   }
 
@@ -230,6 +270,7 @@ class MockScheduleAdapter implements ScheduleAdapter {
       createdAt: new Date().toISOString(),
     };
     this.progress = [...this.progress, entry];
+    await this.syncProjectProgress(this.mustFind(activityId).projectId, actor);
     return entry;
   }
 
@@ -258,6 +299,7 @@ class MockScheduleAdapter implements ScheduleAdapter {
         recordedByName: actor.name,
       };
       this.progress = this.progress.map((p) => (p.id === existing.id ? updated : p));
+      await this.syncProjectProgress(this.mustFind(activityId).projectId, actor);
       return updated;
     }
 
@@ -273,10 +315,11 @@ class MockScheduleAdapter implements ScheduleAdapter {
       source: { type: sourceType, key: sourceKey },
     };
     this.progress = [...this.progress, created];
+    await this.syncProjectProgress(this.mustFind(activityId).projectId, actor);
     return created;
   }
 
-  async removeProgressBySource(activityId: string, sourceType: "dpr", sourceKey: string): Promise<void> {
+  async removeProgressBySource(activityId: string, sourceType: "dpr", sourceKey: string, actor?: ScheduleActor): Promise<void> {
     await delay(200);
     // Filters out at most one entry — `source.key` is constructed to be
     // unique per (activity, source) pairing by upsertProgressFromSource's
@@ -286,6 +329,51 @@ class MockScheduleAdapter implements ScheduleAdapter {
     this.progress = this.progress.filter(
       (p) => !(p.activityId === activityId && p.source?.type === sourceType && p.source.key === sourceKey),
     );
+    // A removal can lower a project's computed progress just as much as a
+    // new reading can raise it (e.g. a DPR line that was inflating an
+    // activity's progress gets un-linked) — resync either way. `actor` is
+    // optional here because this method's one real caller (DPR's own
+    // reconciliation, see this file's header comment) does the removal as
+    // part of a larger edit it already has an actor for; a caller with
+    // none falls back to a system actor rather than skipping the sync.
+    await this.syncProjectProgress(activityId, actor ?? SYSTEM_ACTOR);
+  }
+
+  /**
+   * Recomputes this activity's project's duration-weighted Schedule
+   * completion from this adapter's own current in-memory state and, only
+   * when it actually differs from what `Project.progressPercentage`
+   * currently holds, writes the new figure through to it — see this
+   * file's header comment for the full "why." Takes a *project* id
+   * directly (not an activity id) since several call sites above already
+   * have one to hand; `removeProgressBySource`/`addProgress`/
+   * `upsertProgressFromSource` resolve their activity's project id first.
+   * A project with zero Schedule activities (e.g. the last one for this
+   * project was just... there is no delete-activity method today, so this
+   * case is theoretical, but `computeScheduleBasedProgress` already
+   * returns `null` for it) is left alone, same as every other caller of
+   * that function.
+   */
+  private async syncProjectProgress(projectId: string, actor: ScheduleActor): Promise<void> {
+    const activities = this.activities.filter((a) => a.projectId === projectId);
+    if (activities.length === 0) return;
+
+    const progressByActivityId = new Map<string, ScheduleProgressEntry[]>();
+    for (const activity of activities) {
+      const entries = this.progress
+        .filter((p) => p.activityId === activity.id)
+        .sort((a, b) => (a.recordedAt < b.recordedAt ? 1 : -1));
+      progressByActivityId.set(activity.id, entries);
+    }
+
+    const computed = computeScheduleBasedProgress(activities, progressByActivityId);
+    if (!computed) return;
+
+    const project = await projectsAdapter.get(projectId);
+    if (!project) return; // schedule activities can reference a project id this mock dataset doesn't have a Project record for
+    if ((project.progressPercentage ?? 0) === computed.percentage) return; // no real change — skip a no-op write and a no-op audit-log entry
+
+    await projectsAdapter.update(projectId, { progressPercentage: computed.percentage, source: "schedule_computed" }, actor);
   }
 
   private nextSequence(projectId: string): number {
