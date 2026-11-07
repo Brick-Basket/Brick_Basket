@@ -164,3 +164,31 @@ export type UpdateContractInput = {
   notes?: string;
   lineItems?: Omit<ContractLineItem, "id">[];
 };
+
+/**
+ * Owner "everything interconnected" connectivity follow-up to the
+ * GRN→Invoice panel on the Invoices & Payments tab: the Receipts tab had
+ * no equivalent way to see which accepted Contracts still have money
+ * owed on them — an accepted contract with partial or no receipts was
+ * invisible until someone went and checked every contract by hand.
+ * Computed client-side (`payment-math.ts`'s `getOutstandingContracts`)
+ * from a `Contract`'s own line items (value) and its `"receipt"`-
+ * direction `Payment` rows (received-to-date) — never persisted, same
+ * "computed, not stored" convention as `Invoice.paymentStatus`. Backs
+ * `OutstandingContractsPanel` on the Receipts tab.
+ */
+export interface OutstandingContractSummary {
+  contractId: string;
+  contractNumber: string;
+  title: string;
+  customerId: string;
+  projectId?: string;
+  /** Sum of `quantity × rate` across the contract's line items. */
+  contractValue: number;
+  /** Sum of every `"receipt"`-direction `Payment` recorded against this contract so far. */
+  totalReceived: number;
+  /** `contractValue - totalReceived`. Always `> 0` — a fully-received contract is left out of the list this summarizes. */
+  outstandingAmount: number;
+  /** Most recent receipt's `paymentDate`, or `""` if nothing has been received yet. */
+  lastReceivedAt: string;
+}

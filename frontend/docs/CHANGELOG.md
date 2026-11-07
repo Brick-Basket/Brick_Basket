@@ -1,5 +1,20 @@
 # Changelog
 
+## Connected accepted Contracts to the Receipts tab ("everything is interconnected" follow-up)
+
+Follow-up question, reviewing the Receipts tab: what's actually supposed to show up there, and from where? Answer implemented directly: the Receipts tab had no equivalent of the Invoices & Payments tab's "Goods Received — Pending Invoice" panel — an accepted `Contract` with partial or no receipts recorded against it was invisible until someone checked every contract by hand, the same gap the GRN→Invoice connectivity fix closed on the other tab.
+
+Unlike that fix, this one needed no new adapter method or cross-adapter join — a `Contract`'s value already lives on the contract itself (`lineItems[].quantity × rate`), so it's a pure client-side computation over data the page already fetches:
+
+- **`getContractValue`/`getOutstandingContracts`** (`src/components/payments/payment-math.ts`) — new pure functions. `getOutstandingContracts(contracts, payments)` returns one `OutstandingContractSummary` per accepted contract whose recorded `"receipt"` payments don't yet cover its full value (fully-received contracts are left out), sorted by outstanding amount descending.
+- **`OutstandingContractSummary`** (`src/types/domain/contract.ts`) — new computed-only type: `{ contractId, contractNumber, title, customerId, projectId?, contractValue, totalReceived, outstandingAmount, lastReceivedAt }`.
+- **`useCustomerReceipts`** (`src/hooks/use-payments.ts`) — every `"receipt"`-direction `Payment`, unpaginated, mirroring `useVendorPayments`'s existing "fetch the whole aggregate once, compute client-side" trick.
+- **`OutstandingContractsPanel`** (`src/components/payments/outstanding-contracts-panel.tsx`) — a "Contracts with amount outstanding" banner rendered above the Receipts table on `/admin/finance/payments`, listing each contract with its customer, project, amount received so far (or "Nothing received yet"), and outstanding balance, plus an "Add Receipt" shortcut per row. Renders nothing once every accepted contract is fully received.
+- **`PaymentForm`** gained a `prefill` prop (create + `lockDirectionTo: "receipt"` only) seeding Project (when the contract has one)/Contract/Amount from the panel's shortcut — all stay fully editable before submit. Same async-options race condition as `InvoiceForm`'s PO picker applies here twice over (`useContracts`'s Contract list and `useProjects`'s Project list both load after mount), fixed the same way — re-applied via `setValue` once each list actually contains the target option.
+- **Docs**: `docs/DATA_MODELS.md` gained an `OutstandingContractSummary` section; `docs/API_CONTRACTS.md` notes this needs no dedicated endpoint, unlike `GET /api/invoices/pending` — just `GET /api/contracts?status=accepted` + `GET /api/payments?direction=receipt`, combined client-side.
+
+Verified: `tsc --noEmit` clean; confirmed live — the one accepted-but-unreceived mock contract (BB/Odisha/Jharsuguda/2026/00001, ₹2,19,00,000) appeared in the panel with "Nothing received yet"; the "Add Receipt" shortcut correctly prefilled Project, Contract, and Amount; recording a ₹1,00,000 receipt against it updated the panel's outstanding figure (₹2,18,00,000) and the Receipts table immediately, with no reload, and recording a second ₹50,000 receipt correctly showed the customer's name and project in the table right away.
+
 ## Three owner-reported fixes: MR step label, Stock Statement Unit dropdown, Invoice payment status going stale
 
 ### Renamed the MR status timeline's 3rd step from "Stores Decision" to "Stores Approval"

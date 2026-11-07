@@ -51,6 +51,16 @@ export function useVendorPayments() {
   return usePayments({ direction: "payment", page: 1, pageSize: 200 });
 }
 
+/**
+ * Every `"receipt"`-direction row, unpaginated — backs the Receipts tab's
+ * `OutstandingContractsPanel` (`getOutstandingContracts`), same
+ * fetch-the-whole-aggregate-once-and-compute-client-side trick as
+ * `useVendorPayments` above.
+ */
+export function useCustomerReceipts() {
+  return usePayments({ direction: "receipt", page: 1, pageSize: 200 });
+}
+
 function useMutation<Args extends unknown[], Result>(fn: (...args: Args) => Promise<Result>) {
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);

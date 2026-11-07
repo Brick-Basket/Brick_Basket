@@ -1030,7 +1030,7 @@ Response `200`: the updated `Payment`.
 
 Errors (all Payment endpoints): `401` unauthenticated, `403` missing permission, `404` unknown payment/invoice/contract, `422` validation (including the direction-branching rules above).
 
-No dedicated summary/aggregate endpoint — `Invoice.paymentStatus` (unpaid/partially_paid/paid) and the `/dashboard/payments` "Total Received" figure are both computed client-side from `GET /api/payments`, not a backend aggregate in this build, matching Part 15's precedent for `CostEntry` totals.
+No dedicated summary/aggregate endpoint — `Invoice.paymentStatus` (unpaid/partially_paid/paid) and the `/dashboard/payments` "Total Received" figure are both computed client-side from `GET /api/payments`, not a backend aggregate in this build, matching Part 15's precedent for `CostEntry` totals.  The Receipts tab's "Contracts with amount outstanding" panel (`OutstandingContractsPanel`) is the same pattern, one step further — unlike `GET /api/invoices/pending` above, it needs no dedicated endpoint at all: `OutstandingContractSummary[]` is computed client-side (`getOutstandingContracts`, see `docs/DATA_MODELS.md`) by combining `GET /api/contracts?status=accepted` with `GET /api/payments?direction=receipt`, since a Contract's value already lives on the Contract itself (no GRN-style join needed, unlike the pending-invoice case).
 
 ### BankTransaction
 

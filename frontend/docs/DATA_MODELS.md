@@ -722,6 +722,24 @@ Models both halves of "Payments **& Receipts**" as one `direction`-discriminated
 
 No stored status field. Relationships: `Payment → Invoice` (many-to-one, optional), `Payment → Contract` (many-to-one, optional). Read/written by the Payments & Receipts tab of `/admin/finance/payments`; read-only, scoped to `direction: "receipt"` and the signed-in customer's own `customerId`, at `/dashboard/payments`.
 
+### `OutstandingContractSummary` — computed, not a stored entity
+
+Owner "everything interconnected" connectivity follow-up to `PendingInvoiceSummary` above: the Receipts tab had no equivalent way to see which accepted `Contract`s still have money owed on them — a contract with partial or no receipts recorded against it was invisible until someone checked every contract by hand.
+
+Unlike `PendingInvoiceSummary` (which needs an adapter cross-call joining `PurchaseOrder`/`GRN`/`Invoice`), this needs no adapter method at all — a `Contract`'s value already lives on the contract itself (`lineItems[].quantity * rate`), so it's a pure function, `getOutstandingContracts(contracts, payments)` (`src/components/payments/payment-math.ts`), over data the Receipts tab already fetches via `useContracts({ status: "accepted" })` and `useCustomerReceipts()` (every `"receipt"`-direction `Payment`, unpaginated — mirrors `useVendorPayments`'s "fetch the whole aggregate once" trick). Returns one row per accepted contract whose receipts-to-date don't yet cover its full value:
+
+| Field | Type | Notes |
+|---|---|---|
+| `contractId` / `contractNumber` / `title` | `string` | |
+| `customerId` | `string` | denormalized from the Contract |
+| `projectId` | `string` | optional — denormalized from the Contract, which may not be project-scoped |
+| `contractValue` | `number` | `Σ(quantity × rate)` across the contract's line items — see `getContractValue` |
+| `totalReceived` | `number` | `Σamount` across every `"receipt"`-direction `Payment` against this contract (`getTotalReceivedForContract`) |
+| `outstandingAmount` | `number` | `contractValue − totalReceived`; always `> 0` — a fully-received contract is left out |
+| `lastReceivedAt` | ISO date `string` | most recent receipt's `paymentDate`, or `""` if nothing's been received yet |
+
+Rendered as the "Contracts with amount outstanding" panel (`OutstandingContractsPanel`, `src/components/payments/outstanding-contracts-panel.tsx`) above the Receipts table; its "Add Receipt" shortcut prefills `PaymentForm`'s Project (when the contract has one), Contract, and Amount fields with this row's `projectId`/`contractId`/`outstandingAmount` — all remain fully editable before submit, same "suggested starting point" convention as `PendingInvoicesPanel`'s `receivedValue`.
+
 ## BankTransaction — implemented (Part 16)
 
 `src/types/domain/bank-transaction.ts` · adapter: `src/lib/api/adapters/bank-adapter.ts` (`BankTransactionAdapter`, mock-backed — `create`/`update` validate an optional `paymentId` against `paymentAdapter.get`, never its mock array directly, only when provided) · mock data: `src/data/mock/bank-transactions.ts` (3 records — 2 cross-linked to `Payment`s, 1 standalone cash entry) · full contract: `docs/API_CONTRACTS.md`.

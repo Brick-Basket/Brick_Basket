@@ -11,17 +11,21 @@ import { Pagination } from "@/components/domain/pagination";
 import { PermissionGuard } from "@/components/shell/permission-guard";
 import { usePermission } from "@/lib/permissions/use-permission";
 import { useInvoices, usePendingInvoices } from "@/hooks/use-invoices";
-import { usePayments, useVendorPayments } from "@/hooks/use-payments";
+import { usePayments, useVendorPayments, useCustomerReceipts } from "@/hooks/use-payments";
+import { useContracts } from "@/hooks/use-contracts";
+import { getOutstandingContracts } from "@/components/payments/payment-math";
 import { useProjectContext } from "@/components/providers/project-provider";
 import { InvoiceFilters } from "@/components/invoices/invoice-filters";
 import { InvoiceTable } from "@/components/invoices/invoice-table";
 import { InvoiceForm } from "@/components/invoices/invoice-form";
 import { PendingInvoicesPanel } from "@/components/invoices/pending-invoices-panel";
+import { OutstandingContractsPanel } from "@/components/payments/outstanding-contracts-panel";
 import { PaymentFilters } from "@/components/payments/payment-filters";
 import { PaymentTable } from "@/components/payments/payment-table";
 import { PaymentForm } from "@/components/payments/payment-form";
 import type { Invoice, PendingInvoiceSummary } from "@/types/domain/invoice";
 import type { Payment } from "@/types/domain/payment";
+import type { OutstandingContractSummary } from "@/types/domain/contract";
 import type { InvoiceListParams } from "@/lib/api/adapters/invoices-adapter";
 import type { PaymentListParams } from "@/lib/api/adapters/payments-adapter";
 
@@ -114,6 +118,18 @@ function AdminPaymentsContent() {
   });
   const receiptsQuery = usePayments(receiptFilters);
 
+  // "Everything interconnected" follow-up to the GRN→Invoice panel: an
+  // accepted Contract with partial or no receipts recorded against it was
+  // invisible on this tab until someone checked every contract by hand —
+  // see OutstandingContractsPanel's own header comment.
+  const [receiptPrefill, setReceiptPrefill] = useState<{ contractId: string; amount: number; projectId?: string } | null>(null);
+  const acceptedContractsQuery = useContracts({ status: "accepted", projectId: receiptFilters.projectId, pageSize: 200 });
+  const customerReceiptsQuery = useCustomerReceipts();
+  const outstandingContracts =
+    acceptedContractsQuery.status === "success" && customerReceiptsQuery.status === "success"
+      ? getOutstandingContracts(acceptedContractsQuery.result?.items ?? [], customerReceiptsQuery.result?.items ?? [])
+      : [];
+
   // BrickBasket "everything interconnected" connectivity fix: all three
   // sections (Invoices, Payment Entries, Receipts) already had a Project
   // dropdown, but none followed the shared Global Project Selector — same
@@ -171,6 +187,7 @@ function AdminPaymentsContent() {
     setEditingInvoice(null);
     setEditingPayment(null);
     setInvoicePrefill(null);
+    setReceiptPrefill(null);
   };
 
   const openAddInvoice = () => {
@@ -194,6 +211,18 @@ function AdminPaymentsContent() {
   const openEditPayment = (payment: Payment) => {
     setEditingPayment(payment);
     setAddDialog(payment.direction === "receipt" ? "receipt" : "payment");
+  };
+
+  const openAddReceipt = () => {
+    setEditingPayment(null);
+    setReceiptPrefill(null);
+    setAddDialog("receipt");
+  };
+
+  const openOutstandingContract = (summary: OutstandingContractSummary) => {
+    setEditingPayment(null);
+    setReceiptPrefill({ contractId: summary.contractId, amount: summary.outstandingAmount, projectId: summary.projectId });
+    setAddDialog("receipt");
   };
 
   return (
@@ -318,12 +347,14 @@ function AdminPaymentsContent() {
         <>
           <div className="flex flex-wrap items-center justify-end gap-3">
             <PermissionGuard permission="finance:write">
-              <Button size="sm" onClick={() => setAddDialog("receipt")}>
+              <Button size="sm" onClick={openAddReceipt}>
                 <Plus className="h-4 w-4" aria-hidden />
                 Add Receipt
               </Button>
             </PermissionGuard>
           </div>
+
+          <OutstandingContractsPanel items={outstandingContracts} onAddReceipt={openOutstandingContract} />
 
           <PaymentFilters value={receiptFilters} onChange={handleReceiptFiltersChange} fixedDirection="receipt" />
 
@@ -410,10 +441,12 @@ function AdminPaymentsContent() {
           mode={editingPayment ? "edit" : "create"}
           payment={editingPayment ?? undefined}
           lockDirectionTo="receipt"
+          prefill={receiptPrefill ?? undefined}
           onCancel={closeAddDialog}
           onSuccess={() => {
             closeAddDialog();
             receiptsQuery.refetch();
+            customerReceiptsQuery.refetch();
           }}
         />
       </Dialog>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -56,17 +57,29 @@ type PaymentFormValues = z.infer<typeof paymentFormSchema>;
  * Payments tab, and "Add Receipt" on the Receipts tab. It's ignored once
  * `mode === "edit"`, where the existing record's own direction is always
  * shown, locked, exactly as before this correction.
+ *
+ * `prefill` (create + `lockDirectionTo: "receipt"` only) seeds the
+ * Contract + the outstanding amount from `OutstandingContractsPanel`'s
+ * "Add Receipt" shortcut — both fields stay fully editable, the
+ * outstanding balance is only a starting point. Same `InvoiceForm`
+ * precedent for everything here, including the async-options re-apply
+ * `useEffect` below: `useContracts`' list loads after mount, so a
+ * `defaultValues.contractId` set before its `<option>` exists is silently
+ * dropped by the native `<select>`.
  */
 export function PaymentForm({
   mode: formMode,
   payment,
   lockDirectionTo,
+  prefill,
   onCancel,
   onSuccess,
 }: {
   mode: "create" | "edit";
   payment?: Payment;
   lockDirectionTo?: PaymentDirection;
+  /** Create + receipt mode only — seeds the Project (when the contract has one)/Contract/a suggested amount, all still editable. */
+  prefill?: { contractId: string; amount: number; projectId?: string };
   onCancel: () => void;
   onSuccess: (payment: Payment) => void;
 }) {
@@ -83,15 +96,16 @@ export function PaymentForm({
     register,
     handleSubmit,
     control,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<PaymentFormValues>({
     resolver: zodResolver(paymentFormSchema),
     defaultValues: {
       direction: payment?.direction ?? lockDirectionTo ?? "payment",
-      projectId: payment?.projectId ?? "",
+      projectId: payment?.projectId ?? prefill?.projectId ?? "",
       invoiceId: payment?.invoiceId ?? "",
-      contractId: payment?.contractId ?? "",
-      amount: payment?.amount ?? 0,
+      contractId: payment?.contractId ?? prefill?.contractId ?? "",
+      amount: payment?.amount ?? prefill?.amount ?? 0,
       paymentDate: payment?.paymentDate ?? "",
       mode: payment?.mode ?? "bank_transfer",
       referenceNumber: payment?.referenceNumber ?? "",
@@ -100,6 +114,25 @@ export function PaymentForm({
   });
 
   const direction = useWatch({ control, name: "direction" });
+
+  // See header comment — `contractResult`/`allProjects` both load
+  // asynchronously, so a `prefill` value set before its matching <option>
+  // actually exists gets silently dropped by the native <select>, same
+  // fix `InvoiceForm` applies for its PO picker. Re-apply both once each
+  // list actually contains the target value.
+  useEffect(() => {
+    if (formMode !== "create" || !prefill?.contractId) return;
+    if (contractResult?.items.some((c) => c.id === prefill.contractId)) {
+      setValue("contractId", prefill.contractId);
+    }
+  }, [contractResult, prefill, formMode, setValue]);
+
+  useEffect(() => {
+    if (formMode !== "create" || !prefill?.projectId) return;
+    if (allProjects.some((p) => p.id === prefill.projectId)) {
+      setValue("projectId", prefill.projectId);
+    }
+  }, [allProjects, prefill, formMode, setValue]);
 
   const onSubmit = async (values: PaymentFormValues) => {
     if (!session) return;
