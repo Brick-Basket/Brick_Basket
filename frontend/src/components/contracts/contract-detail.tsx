@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Download, Paperclip } from "lucide-react";
+import Link from "next/link";
+import { Download, ExternalLink, Paperclip } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { ADMIN_ROUTES } from "@/lib/constants/routes";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/domain/status-badge";
 import { ErrorState } from "@/components/domain/error-state";
@@ -142,6 +144,37 @@ export function ContractDetail({
             {contract.state ? `, ${contract.state}` : ""}
             {customer && ` · ${customer.name}`}
           </p>
+          {/*
+           * Interconnection fix: this page never linked out to the
+           * Customer/Project it belongs to, even though
+           * Contract.customerId/.projectId both exist on the data model —
+           * the customer's name above was always plain text, and the
+           * project wasn't mentioned at all. Admin-only, since the
+           * customer portal has no /dashboard/customers/[id] or
+           * /dashboard/projects/[id] detail route to link to.
+           */}
+          {perspective === "admin" && (customer || contract.projectId) && (
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              {customer && (
+                <Link
+                  href={`${ADMIN_ROUTES.customers}/${customer.id}`}
+                  className="inline-flex items-center gap-1 text-ink-muted hover:text-brand-red hover:underline"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+                  {customer.name}
+                </Link>
+              )}
+              {contract.projectId && (
+                <Link
+                  href={`${ADMIN_ROUTES.projects}/${contract.projectId}`}
+                  className="inline-flex items-center gap-1 text-ink-muted hover:text-brand-red hover:underline"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+                  View Project
+                </Link>
+              )}
+            </div>
+          )}
         </div>
         <StatusBadge status={contract.status} config={CONTRACT_STATUS_CONFIG} />
       </div>

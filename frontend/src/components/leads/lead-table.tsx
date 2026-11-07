@@ -1,6 +1,7 @@
 "use client";
 
-import { Mail, Phone, UserCheck } from "lucide-react";
+import Link from "next/link";
+import { ExternalLink, Mail, Phone, UserCheck } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DataTable, type DataTableColumn } from "@/components/domain/data-table";
 import { StatusBadge } from "@/components/domain/status-badge";
@@ -9,6 +10,7 @@ import { findDemoUserById } from "@/lib/auth/mock-users";
 import { cn } from "@/lib/utils/cn";
 import { LEAD_SOURCE_CONFIG } from "@/components/leads/lead-source-config";
 import { LEAD_STATUS_CONFIG } from "@/components/leads/lead-status-config";
+import { ADMIN_ROUTES } from "@/lib/constants/routes";
 import type { Lead } from "@/types/domain/lead";
 
 /**
@@ -31,6 +33,7 @@ export function LeadTable({
   onView,
   onEdit,
   onConvert,
+  customerIdByLeadId,
 }: {
   leads: Lead[];
   sortBy?: string;
@@ -40,6 +43,18 @@ export function LeadTable({
   onEdit: (lead: Lead) => void;
   /** "Convert to Customer" quick action (gap #6) — hidden once the lead is already converted. */
   onConvert: (lead: Lead) => void;
+  /**
+   * leadId -> Customer.id, for converted leads whose resulting Customer
+   * record can be found (built by the parent from `useCustomers()`'s
+   * `leadId` reverse-pointer — see docs/OPEN_QUESTIONS.md). Interconnection
+   * fix: a "Converted" lead used to dead-end here with only an "Edit"
+   * action and no way back to the Customer record it became — the admin
+   * had to go search `/admin/customers` by name. Optional because a
+   * converted seed lead with no matching mock customer (or while the
+   * customers list is still loading) should fall back to no link rather
+   * than a broken one.
+   */
+  customerIdByLeadId?: Map<string, string>;
 }) {
   const columns: DataTableColumn<Lead>[] = [
     {
@@ -116,6 +131,16 @@ export function LeadTable({
           >
             <Mail className="h-3.5 w-3.5" aria-hidden />
           </a>
+          {lead.status === "converted" && customerIdByLeadId?.get(lead.id) && (
+            <Link
+              href={`${ADMIN_ROUTES.customers}/${customerIdByLeadId.get(lead.id)}`}
+              onClick={(e) => e.stopPropagation()}
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+            >
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+              View Customer
+            </Link>
+          )}
           <PermissionGuard permission="leads:write">
             {lead.status !== "converted" && (
               <Button variant="outline" size="sm" onClick={() => onConvert(lead)}>

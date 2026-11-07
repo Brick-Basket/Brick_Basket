@@ -19,6 +19,7 @@ import { SiteUpdateCard } from "@/components/site-updates/site-update-card";
 import { PROJECT_STATUS_CONFIG } from "@/components/projects/project-status-config";
 import { CONTRACT_STATUS_CONFIG } from "@/components/contracts/contract-status-config";
 import { useSession } from "@/components/providers/auth-provider";
+import { useProjectContext } from "@/components/providers/project-provider";
 import { useProject, useUpdateProject } from "@/hooks/use-projects";
 import { useCustomer } from "@/hooks/use-customers";
 import { useContracts } from "@/hooks/use-contracts";
@@ -77,6 +78,17 @@ function ProjectDetailContent({ projectId, onBack }: { projectId: string; onBack
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("overview");
   const { session } = useSession();
+  // Interconnection fix: the topbar's shared Project Selector
+  // (ProjectProvider) is what Site Updates' own list page seeds its filter
+  // from on load — but "Open Site Updates module ->" below used to navigate
+  // there with a bare router.push/<Link>, never syncing that shared
+  // selection first. Reproduced live: viewing this project's detail page
+  // while the topbar selector was on a DIFFERENT project, then clicking
+  // through to Site Updates, landed on that OTHER project's updates, not
+  // this one's — confusing, and indistinguishable from a broken link.
+  // Syncing the shared selection to this project before navigating fixes
+  // it for every entry point off this page, not just this one link.
+  const { setSelectedId: setGlobalProjectId } = useProjectContext();
   const { status, error, project, refetch } = useProject(projectId);
   const { customer } = useCustomer(project?.customerId ?? null);
   const { submit: updateProject } = useUpdateProject();
@@ -272,7 +284,11 @@ function ProjectDetailContent({ projectId, onBack }: { projectId: string; onBack
         <div className="flex flex-col gap-4">
           <div className="flex items-center justify-between">
             <p className="text-sm text-ink-muted">Daily/weekly site photos and updates logged against this project.</p>
-            <Link href={ADMIN_ROUTES.siteUpdates} className="text-sm font-medium text-brand-red hover:underline">
+            <Link
+              href={ADMIN_ROUTES.siteUpdates}
+              onClick={() => setGlobalProjectId(projectId)}
+              className="text-sm font-medium text-brand-red hover:underline"
+            >
               Open Site Updates module →
             </Link>
           </div>
@@ -283,7 +299,15 @@ function ProjectDetailContent({ projectId, onBack }: { projectId: string; onBack
           {siteUpdatesStatus === "success" && siteUpdates.length > 0 && (
             <div className="grid gap-3 sm:grid-cols-2">
               {siteUpdates.map((u) => (
-                <SiteUpdateCard key={u.id} update={u} showVisibilityBadge onClick={() => router.push(ADMIN_ROUTES.siteUpdates)} />
+                <SiteUpdateCard
+                  key={u.id}
+                  update={u}
+                  showVisibilityBadge
+                  onClick={() => {
+                    setGlobalProjectId(projectId);
+                    router.push(ADMIN_ROUTES.siteUpdates);
+                  }}
+                />
               ))}
             </div>
           )}

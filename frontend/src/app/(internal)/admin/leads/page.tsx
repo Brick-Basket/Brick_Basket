@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LayoutGrid, Plus, Table as TableIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { Pagination } from "@/components/domain/pagination";
 import { PermissionGuard } from "@/components/shell/permission-guard";
 import { useSession } from "@/components/providers/auth-provider";
 import { useLeads, useTransitionLead, useConvertLeadToCustomer } from "@/hooks/use-leads";
+import { useCustomers } from "@/hooks/use-customers";
 import { LeadFilters } from "@/components/leads/lead-filters";
 import { LeadTable } from "@/components/leads/lead-table";
 import { LeadKanban } from "@/components/leads/lead-kanban";
@@ -66,6 +67,18 @@ function LeadsPageContent() {
   const { status, error, result, refetch } = useLeads(listParams);
   const { submit: transition, error: transitionError } = useTransitionLead();
   const { submit: convertToCustomer, status: convertStatus, error: convertError } = useConvertLeadToCustomer();
+  // Interconnection fix (see LeadTable/LeadDetailDrawer's `customerIdByLeadId`
+  // prop doc comments): a converted lead used to dead-end with no way back
+  // to the Customer record it became. Built once here from the full
+  // customer list's `leadId` reverse-pointer and handed down to both views.
+  const { customers: allCustomers, refetch: refetchCustomers } = useCustomers();
+  const customerIdByLeadId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of allCustomers) {
+      if (c.leadId) map.set(c.leadId, c.id);
+    }
+    return map;
+  }, [allCustomers]);
 
   const handleSortChange = (key: string) => {
     setFilters((prev) => ({
@@ -77,6 +90,21 @@ function LeadsPageContent() {
 
   const handleKanbanStatusChange = async (lead: Lead, next: LeadStatus) => {
     if (next === lead.status) return;
+    // BUG FIX (interconnection audit): the Kanban's status <Select> used to
+    // route a move to "converted" through the same bare `transition()` call
+    // as every other status, which only flips `Lead.status` — unlike the
+    // Table row/Detail Drawer's dedicated "Convert" action
+    // (useConvertLeadToCustomer, below), it never created the linked
+    // Customer record. A lead could reach "Converted" from the board with
+    // no Customer ever existing for it — reproduced live: a lead moved to
+    // "Converted" via this dropdown had no matching row anywhere in
+    // Customers/Contracts/Projects. Fixed by routing that one transition
+    // through the identical confirm-and-create flow the Table/Drawer use,
+    // instead of a second, divergent path to the same status.
+    if (next === "converted") {
+      setConvertingLead(lead);
+      return;
+    }
     setBusyLeadId(lead.id);
     // BUG FIX: this used to call refetch() unconditionally, regardless of
     // whether `transition` actually succeeded. useTransitionLead() follows
@@ -101,6 +129,7 @@ function LeadsPageContent() {
     const customer = await convertToCustomer(convertingLead, { id: session.user.id, name: session.user.name });
     if (customer) {
       setConvertingLead(null);
+      refetchCustomers();
       router.push(`${ADMIN_ROUTES.customers}/${customer.id}`);
     }
   };
@@ -175,6 +204,7 @@ function LeadsPageContent() {
               onView={(lead) => setDetailLeadId(lead.id)}
               onEdit={(lead) => setFormState({ mode: "edit", lead })}
               onConvert={(lead) => setConvertingLead(lead)}
+              customerIdByLeadId={customerIdByLeadId}
             />
             <Pagination
               page={result.page}
@@ -210,6 +240,7 @@ function LeadsPageContent() {
           setDetailLeadId(null);
           if (lead) setFormState({ mode: "edit", lead });
         }}
+        customerIdByLeadId={customerIdByLeadId}
       />
 
       <Dialog

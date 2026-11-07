@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Mail, Phone, UserCheck } from "lucide-react";
+import { ExternalLink, Mail, Phone, UserCheck } from "lucide-react";
 import { Sheet } from "@/components/ui/sheet";
 import { Select } from "@/components/ui/select";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils/cn";
 import { StatusBadge } from "@/components/domain/status-badge";
 import { LoadingSkeleton } from "@/components/domain/loading-skeleton";
 import { ErrorState } from "@/components/domain/error-state";
@@ -30,10 +32,13 @@ export function LeadDetailDrawer({
   leadId,
   onClose,
   onEdit,
+  customerIdByLeadId,
 }: {
   leadId: string | null;
   onClose: () => void;
   onEdit: (leadId: string) => void;
+  /** See `LeadTable`'s identical prop — same leadId -> Customer.id lookup, same interconnection fix. */
+  customerIdByLeadId?: Map<string, string>;
 }) {
   const { status, error, lead, activities, refetch } = useLead(leadId);
   const { submit: transition, status: transitionStatus, error: transitionError } = useTransitionLead();
@@ -57,6 +62,24 @@ export function LeadDetailDrawer({
       setPendingStatus(null);
       refetch();
     }
+  };
+
+  // BUG FIX (interconnection audit, same class as LeadKanban's fix in
+  // admin/leads/page.tsx): this drawer's own inline status <Select> let a
+  // lead reach "converted" through the bare `transition()` confirmation
+  // flow above, completely bypassing `useConvertLeadToCustomer` — which
+  // the footer's dedicated "Convert to Customer" button (below) uses
+  // correctly. A lead moved to "Converted" via this dropdown got no linked
+  // Customer record at all, identical to the Kanban bug. Routed through
+  // the same confirm-and-create flow instead of a second, divergent path
+  // to the same status.
+  const handleStatusSelectChange = (next: LeadStatus) => {
+    if (next === lead?.status) return;
+    if (next === "converted") {
+      setConfirmingConvert(true);
+      return;
+    }
+    setPendingStatus(next);
   };
 
   // See `useConvertLeadToCustomer` (`claude/REFERENCE_SITE_ADMIN_AUDIT.md`
@@ -90,6 +113,15 @@ export function LeadDetailDrawer({
                     Convert to Customer
                   </Button>
                 )}
+                {lead.status === "converted" && customerIdByLeadId?.get(lead.id) && (
+                  <Link
+                    href={`${ADMIN_ROUTES.customers}/${customerIdByLeadId.get(lead.id)}`}
+                    className={cn(buttonVariants({ variant: "secondary" }), "flex-1")}
+                  >
+                    <ExternalLink className="h-4 w-4" aria-hidden />
+                    View Customer
+                  </Link>
+                )}
                 <Button className="flex-1" variant="outline" onClick={() => onEdit(lead.id)}>
                   Edit Lead
                 </Button>
@@ -119,7 +151,7 @@ export function LeadDetailDrawer({
                   className="h-8 w-auto text-xs"
                   value={lead.status}
                   disabled={transitionStatus === "loading"}
-                  onChange={(e) => setPendingStatus(e.target.value as LeadStatus)}
+                  onChange={(e) => handleStatusSelectChange(e.target.value as LeadStatus)}
                   aria-label="Change lead status"
                 >
                   {LEAD_STATUS_ORDER.map((s) => (
