@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { FileText, Plus, Receipt as ReceiptIcon } from "lucide-react";
+import { FileText, PieChart, Plus, Receipt as ReceiptIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/domain/empty-state";
@@ -20,6 +20,7 @@ import { InvoiceTable } from "@/components/invoices/invoice-table";
 import { InvoiceForm } from "@/components/invoices/invoice-form";
 import { PendingInvoicesPanel } from "@/components/invoices/pending-invoices-panel";
 import { OutstandingContractsPanel } from "@/components/payments/outstanding-contracts-panel";
+import { CustomerPaymentsPortfolio } from "@/components/payments/customer-payments-portfolio";
 import { PaymentFilters } from "@/components/payments/payment-filters";
 import { PaymentTable } from "@/components/payments/payment-table";
 import { PaymentForm } from "@/components/payments/payment-form";
@@ -29,7 +30,7 @@ import type { OutstandingContractSummary } from "@/types/domain/contract";
 import type { InvoiceListParams } from "@/lib/api/adapters/invoices-adapter";
 import type { PaymentListParams } from "@/lib/api/adapters/payments-adapter";
 
-type Tab = "invoices" | "receipts";
+type Tab = "invoices" | "receipts" | "portfolio";
 type AddDialog = "invoice" | "payment" | "receipt" | null;
 
 const PAGE_SIZE = 10;
@@ -125,6 +126,11 @@ function AdminPaymentsContent() {
   const [receiptPrefill, setReceiptPrefill] = useState<{ contractId: string; amount: number; projectId?: string } | null>(null);
   const acceptedContractsQuery = useContracts({ status: "accepted", projectId: receiptFilters.projectId, pageSize: 200 });
   const customerReceiptsQuery = useCustomerReceipts();
+  // Portfolio tab (`claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #3) needs
+  // every accepted contract across every project, unfiltered by the
+  // Receipts tab's own project selector — a deliberately separate query
+  // from `acceptedContractsQuery` above, not a reuse of it.
+  const allAcceptedContractsQuery = useContracts({ status: "accepted", pageSize: 200 });
   const outstandingContracts =
     acceptedContractsQuery.status === "success" && customerReceiptsQuery.status === "success"
       ? getOutstandingContracts(acceptedContractsQuery.result?.items ?? [], customerReceiptsQuery.result?.items ?? [])
@@ -240,6 +246,10 @@ function AdminPaymentsContent() {
           <Button variant={tab === "receipts" ? "secondary" : "ghost"} size="sm" onClick={() => setTab("receipts")} aria-pressed={tab === "receipts"}>
             <ReceiptIcon className="h-4 w-4" aria-hidden />
             Receipts
+          </Button>
+          <Button variant={tab === "portfolio" ? "secondary" : "ghost"} size="sm" onClick={() => setTab("portfolio")} aria-pressed={tab === "portfolio"}>
+            <PieChart className="h-4 w-4" aria-hidden />
+            Portfolio
           </Button>
         </div>
       </div>
@@ -389,6 +399,32 @@ function AdminPaymentsContent() {
                 onPageChange={(page) => setReceiptFilters((prev) => ({ ...prev, page }))}
               />
             </>
+          )}
+        </>
+      )}
+
+      {tab === "portfolio" && (
+        <>
+          {allAcceptedContractsQuery.status === "loading" && (
+            <div className="flex flex-col gap-3">
+              <LoadingSkeleton className="h-24 w-full" />
+              <LoadingSkeleton className="h-64 w-full" />
+            </div>
+          )}
+
+          {allAcceptedContractsQuery.status === "error" && (
+            <ErrorState
+              title="Could not load the payments portfolio"
+              description={allAcceptedContractsQuery.error ?? undefined}
+              onRetry={allAcceptedContractsQuery.refetch}
+            />
+          )}
+
+          {allAcceptedContractsQuery.status === "success" && (
+            <CustomerPaymentsPortfolio
+              contracts={allAcceptedContractsQuery.result?.items ?? []}
+              payments={customerReceiptsQuery.result?.items ?? []}
+            />
           )}
         </>
       )}

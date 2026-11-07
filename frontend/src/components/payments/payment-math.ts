@@ -1,5 +1,6 @@
 import type { Payment } from "@/types/domain/payment";
 import type { Contract, OutstandingContractSummary } from "@/types/domain/contract";
+import type { Project } from "@/types/domain/project";
 
 /**
  * Pure, render-time-only computations backing `Invoice.paymentStatus`, the
@@ -74,6 +75,78 @@ export function getProjectTotalReceived(projectId: string, contracts: Contract[]
   return contracts
     .filter((c) => c.projectId === projectId && c.status === "accepted")
     .reduce((sum, c) => sum + getTotalReceivedForContract(payments, c.id), 0);
+}
+
+/**
+ * One row per `Project`, for the portfolio-wide Customer Payments view
+ * (`claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #3). Reuses `getProjectValue`/
+ * `getProjectTotalReceived` rather than re-deriving the same sums — this is
+ * purely "run those two functions for every project and shape the result
+ * for a table row."
+ *
+ * A handful of accepted contracts have no `projectId` at all (`Contract.
+ * projectId` is optional — see e.g. `contract_4` in `mock/contracts.ts`,
+ * accepted but never linked to a `Project`). Dropping that money from this
+ * view would make its rows not add up to `getPortfolioTotals`' totals, so
+ * any such contracts are rolled into one synthetic trailing row
+ * (`projectId: null`) rather than silently excluded.
+ */
+export interface ProjectPaymentsSummary {
+  projectId: string | null;
+  projectName: string;
+  /** Set only when every contract behind this row shares one customer — the synthetic "not linked to a project" row usually won't. */
+  customerId?: string;
+  contractValue: number;
+  totalReceived: number;
+  outstandingAmount: number;
+}
+
+export function getProjectPaymentsSummaries(projects: Project[], contracts: Contract[], payments: Payment[]): ProjectPaymentsSummary[] {
+  const summaries: ProjectPaymentsSummary[] = projects.map((project) => {
+    const contractValue = getProjectValue(project.id, contracts);
+    const totalReceived = getProjectTotalReceived(project.id, contracts, payments);
+    return {
+      projectId: project.id,
+      projectName: project.name,
+      customerId: project.customerId,
+      contractValue,
+      totalReceived,
+      outstandingAmount: contractValue - totalReceived,
+    };
+  });
+
+  const unlinked = contracts.filter((c) => c.status === "accepted" && !c.projectId);
+  if (unlinked.length > 0) {
+    const contractValue = unlinked.reduce((sum, c) => sum + getContractValue(c), 0);
+    const totalReceived = unlinked.reduce((sum, c) => sum + getTotalReceivedForContract(payments, c.id), 0);
+    const customerIds = new Set(unlinked.map((c) => c.customerId));
+    summaries.push({
+      projectId: null,
+      projectName: "Not linked to a project",
+      customerId: customerIds.size === 1 ? unlinked[0]?.customerId : undefined,
+      contractValue,
+      totalReceived,
+      outstandingAmount: contractValue - totalReceived,
+    });
+  }
+
+  return summaries.sort((a, b) => b.outstandingAmount - a.outstandingAmount);
+}
+
+/**
+ * Portfolio-wide stat-card totals — every accepted Contract's value and
+ * every receipt recorded against one, regardless of whether that contract
+ * is linked to a `Project`. Deliberately no "Overdue" figure alongside
+ * these: this app has no payment due-date concept anywhere on `Contract`/
+ * `Payment` (an auto-generated milestone schedule — gap #8 — would be
+ * needed first, and it's a separate, not-yet-built, optional convenience)
+ * — showing an "Overdue" number here would be fabricated, not computed.
+ */
+export function getPortfolioTotals(contracts: Contract[], payments: Payment[]): { totalValue: number; totalReceived: number; totalOutstanding: number } {
+  const accepted = contracts.filter((c) => c.status === "accepted");
+  const totalValue = accepted.reduce((sum, c) => sum + getContractValue(c), 0);
+  const totalReceived = accepted.reduce((sum, c) => sum + getTotalReceivedForContract(payments, c.id), 0);
+  return { totalValue, totalReceived, totalOutstanding: totalValue - totalReceived };
 }
 
 export function getOutstandingContracts(contracts: Contract[], payments: Payment[]): OutstandingContractSummary[] {

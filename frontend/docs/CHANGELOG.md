@@ -1,5 +1,18 @@
 # Changelog
 
+## Added a portfolio-wide Customer Payments view (Portfolio tab)
+
+Following `claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #3: `/admin/finance/payments` had no Total/Collected/Outstanding rollup and no per-project view across the whole customer-receipts side — only a filterable ledger (Receipts tab) and the narrower `OutstandingContractsPanel` (accepted contracts with a balance only). Added as a third tab on the same page rather than a new route — same underlying `Payment`/`Contract` data, just a portfolio-level rollup instead of a ledger.
+
+- **`getProjectPaymentsSummaries`/`getPortfolioTotals`** (`src/components/payments/payment-math.ts`) — pure functions, reusing `getProjectValue`/`getProjectTotalReceived`/`getContractValue`/`getTotalReceivedForContract` rather than re-deriving the same sums. `getProjectPaymentsSummaries` returns one row per `Project`, sorted by outstanding amount descending, plus a synthetic trailing "Not linked to a project" row for any accepted contracts with no `projectId` (confirmed this is a real case in the mock data — `contract_4`, accepted, never linked to a `Project`) so the rows always add up to the portfolio totals instead of silently dropping that money.
+- **`CustomerPaymentsPortfolio`** (`src/components/payments/customer-payments-portfolio.tsx`) — three `MetricCard` stat tiles (Total Contract Value / Collected / Outstanding) plus one row per project (customer, progress bar, value/received/outstanding, status pill: No Contract Yet / Unpaid / Partially Paid / Fully Paid). Self-fetches `useProjects`/`useCustomers` for names, same pattern as `OutstandingContractsPanel`.
+- **Deliberately no "Overdue" stat card** — this app has no payment due-date concept anywhere on `Contract`/`Payment` (an auto-generated milestone schedule, gap #8, would be needed first, and is a separate, optional, not-yet-built convenience); showing an "Overdue" figure without one would be fabricated, not computed.
+- **`/admin/finance/payments`**: new `allAcceptedContractsQuery` (every accepted contract, unfiltered by project — deliberately separate from the existing `acceptedContractsQuery`, which still follows the Receipts tab's own project selector) feeds the new tab alongside the already-unpaginated `useCustomerReceipts()`.
+- **No type or adapter changes** — built entirely from data already modeled and already fetched elsewhere on this page.
+- **Docs**: this entry.
+
+Verified: `tsc --noEmit` and `eslint .` both clean; confirmed live against the seed data — stat cards (₹4,09,05,400 / ₹7,00,000 / ₹4,02,05,400) and every project row's value/received/outstanding/% matched hand-computed totals exactly, the sort order (Commercial Complex → unlinked Duplex contract → Modern Residence → Luxury Villa → three zero-value projects) was correct, and the "Not linked to a project" row correctly resolved to the one customer (Arjun Kapoor) behind that unlinked contract.
+
 ## Added "Convert Lead to Customer" and Call/Email/Convert quick actions to the Leads table
 
 Following the `claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap analysis (gaps #6 and #8, re-verified against the actual code before building anything — `Lead` already had `source`/`assignedTo` and the Kanban already existed, so the real, narrower gaps were: no one-click way to turn a `Lead` into a `Customer`, and the leads table's only row action was "Edit", with no inline Call/Email/Convert).
