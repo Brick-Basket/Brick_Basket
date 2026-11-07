@@ -14,6 +14,7 @@ import { useCreateACEItem, useUpdateACEItem } from "@/hooks/use-ace";
 import { useProjects } from "@/hooks/use-projects";
 import { CONTRACT_CATEGORY_CONFIG, CONTRACT_CATEGORY_ORDER } from "@/components/contracts/contract-category-config";
 import { ACE_UOM_CONFIG, ACE_UOM_ORDER } from "@/components/ace/ace-uom-config";
+import { formatINR } from "@/lib/utils/format";
 import type { ACEItem } from "@/types/domain/ace-item";
 
 const aceFormSchema = z.object({
@@ -22,6 +23,7 @@ const aceFormSchema = z.object({
   itemDescription: z.string().min(2, "Add an item description"),
   uom: z.enum(["kg", "sq_ft", "nos", "meter", "mt", "sq_mt", "bag_50kg", "cu_ft", "litre", "nos_1000"]),
   rate: z.coerce.number().nonnegative("Rate can't be negative"),
+  quantity: z.coerce.number().nonnegative("Quantity can't be negative"),
   notes: z.string().optional(),
 });
 
@@ -55,6 +57,7 @@ export function ACEForm({
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<ACEFormValues>({
     resolver: zodResolver(aceFormSchema),
@@ -64,6 +67,7 @@ export function ACEForm({
       itemDescription: item?.itemDescription ?? "",
       uom: item?.uom ?? "kg",
       rate: item?.rate ?? 0,
+      quantity: item?.quantity ?? 0,
       notes: item?.notes ?? "",
     },
   });
@@ -79,12 +83,17 @@ export function ACEForm({
     }
 
     if (!item) return;
-    const updated = await updateItem(item.id, { category: values.category, itemDescription: values.itemDescription, uom: values.uom, rate: values.rate, notes: values.notes }, actor);
+    const updated = await updateItem(item.id, { category: values.category, itemDescription: values.itemDescription, uom: values.uom, rate: values.rate, quantity: values.quantity, notes: values.notes }, actor);
     if (updated) onSuccess(updated);
   };
 
   const submitting = isSubmitting || createStatus === "loading" || updateStatus === "loading";
   const submitError = mode === "create" ? createError : updateError;
+  // Live "Amount" preview below — watched rather than read once, so it
+  // updates on every keystroke in Rate/Quantity/UOM.
+  const watchedUom = watch("uom");
+  const watchedRate = watch("rate");
+  const watchedQuantity = watch("quantity");
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
@@ -126,6 +135,25 @@ export function ACEForm({
         </FormField>
         <FormField label="Rate (₹)" htmlFor="ace-rate" required error={errors.rate?.message}>
           <Input id="ace-rate" type="number" step="any" invalid={!!errors.rate} {...register("rate")} />
+        </FormField>
+      </div>
+
+      {/*
+        FRONTEND FIX (quantity + amount, per direct stakeholder request —
+        see ace-item.ts's `quantity` field comment and docs/CHANGELOG.md):
+        a third numeric field alongside Rate so this screen can show each
+        line's estimated total (`rate * quantity`), not just its per-unit
+        rate. Kept on its own row rather than crammed into the Rate grid
+        above so the "₹X per {uom}" live preview below has room.
+      */}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField label={`Quantity (${ACE_UOM_CONFIG[watchedUom].label})`} htmlFor="ace-quantity" required error={errors.quantity?.message}>
+          <Input id="ace-quantity" type="number" step="any" invalid={!!errors.quantity} {...register("quantity")} />
+        </FormField>
+        <FormField label="Amount" htmlFor="ace-amount" hint="Rate × Quantity, calculated automatically.">
+          <div id="ace-amount" className="flex h-10 items-center rounded-md border border-border bg-surface-muted px-3 text-sm font-medium text-ink">
+            {formatINR((Number(watchedRate) || 0) * (Number(watchedQuantity) || 0))}
+          </div>
         </FormField>
       </div>
 

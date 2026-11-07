@@ -89,6 +89,7 @@ class MockACEAdapter implements ACEAdapter {
       itemDescription: input.itemDescription,
       uom: input.uom,
       rate: input.rate,
+      quantity: input.quantity,
       notes: input.notes,
       createdAt: now,
       updatedAt: now,

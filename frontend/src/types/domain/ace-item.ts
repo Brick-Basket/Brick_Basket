@@ -33,6 +33,20 @@ export interface ACEItem {
   uom: ACEUnitOfMeasure;
   /** Rupees per `uom` unit — a plain number, formatted only at render time. */
   rate: number;
+  /**
+   * Planned quantity (in `uom` units) for this line on this project —
+   * added per direct stakeholder request ("we should have quantity option
+   * as well so that we put quantity, the overall amount should also
+   * appear"). Layered on top of `rate`'s existing, unchanged meaning (the
+   * accepted per-unit rate a requisition/RFQ/PO is later checked
+   * against) — this doesn't replace or snapshot into that downstream
+   * reference, it only lets this per-project rate sheet also show an
+   * estimated total: `amount = rate * quantity`, computed client-side at
+   * render time (see `ACETable`/`ace/page.tsx`'s CSV export), never
+   * persisted as its own field — same "plain number, formatted only at
+   * render time" convention as `rate` itself.
+   */
+  quantity: number;
   notes?: string;
   createdAt: string;
   updatedAt: string;

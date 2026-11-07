@@ -12,6 +12,18 @@ import { useProjects } from "@/hooks/use-projects";
 import type { ACEItem } from "@/types/domain/ace-item";
 import type { ContractCategory } from "@/types/domain/contract";
 
+/**
+ * `rate * quantity`, rupees — the one place this computation lives so
+ * every render site (flat columns, grouped desktop/mobile, category
+ * subtotals, the grand total, and the CSV export in
+ * `admin/supply-chain/ace/page.tsx`) agrees. See `ACEItem.quantity`'s own
+ * header comment: never persisted, computed at render time, same
+ * convention as `rate` itself.
+ */
+function itemAmount(item: ACEItem): number {
+  return item.rate * item.quantity;
+}
+
 export function ACETable({
   items,
   startIndex = 0,
@@ -93,19 +105,45 @@ export function ACETable({
       align: "right",
       render: (i) => `${formatINR(i.rate)} / ${ACE_UOM_CONFIG[i.uom].label}`,
     },
+    {
+      // Not sortable — ACEListParams.sortBy only covers
+      // itemDescription/rate/createdAt (docs/API_CONTRACTS.md), matching
+      // the grouped desktop table's plain Qty header.
+      key: "quantity",
+      header: "Qty",
+      align: "right",
+      render: (i) => `${i.quantity} ${ACE_UOM_CONFIG[i.uom].label}`,
+    },
+    {
+      key: "amount",
+      header: "Amount",
+      align: "right",
+      render: (i) => formatINR(itemAmount(i)),
+    },
   ];
 
   if (!groupByCategory) {
     return (
-      <DataTable
-        columns={flatColumns}
-        rows={items}
-        keyFor={(i) => i.id}
-        sortBy={sortBy}
-        sortDir={sortDir}
-        onSortChange={onSortChange}
-        onRowClick={onView}
-      />
+      <div className="flex flex-col gap-3">
+        <DataTable
+          columns={flatColumns}
+          rows={items}
+          keyFor={(i) => i.id}
+          sortBy={sortBy}
+          sortDir={sortDir}
+          onSortChange={onSortChange}
+          onRowClick={onView}
+        />
+        {/* Labeled "Page Total", not "Grand Total" — unlike grouped mode
+            (which fetches up to GROUPED_FETCH_SIZE matching rows in one
+            call, see ace/page.tsx), flat mode is the real paginated view,
+            so `items` here is only this page's 10 rows. Calling it a grand
+            total would misreport the filtered set's actual total. */}
+        <div className="flex items-center justify-between rounded-card border-2 border-border bg-surface-muted px-4 py-3 font-semibold text-ink">
+          <span>Page Total</span>
+          <span className="tabular-nums">{formatINR(items.reduce((sum, i) => sum + itemAmount(i), 0))}</span>
+        </div>
+      </div>
     );
   }
 
@@ -133,11 +171,15 @@ export function ACETable({
  * the groups land in the same place every time regardless of how the
  * current page happens to be sorted.
  *
- * `rate` is deliberately never summed into a per-category or grand total —
- * items in one category can carry different UOMs (₹/kg next to ₹/Cu.ft),
- * so a sum would silently add incompatible units together. Each group
- * header shows an item *count* instead ("5 items"), which is both honest
- * and still the thing a skimming reader actually wants from a subtotal row.
+ * `rate` alone is deliberately never summed into a per-category or grand
+ * total — items in one category can carry different UOMs (₹/kg next to
+ * ₹/Cu.ft), so adding raw rates together would silently add incompatible
+ * units. `amount` (`rate * quantity`, see `itemAmount` above) doesn't have
+ * that problem — every item's amount is already converted to a common
+ * unit, rupees — so each group header now shows both an item *count*
+ * ("5 items") and a rupee subtotal, and the whole table ends with a grand
+ * total across every item currently shown (every group, not just the
+ * expanded ones — a collapsed group's items still count).
  */
 function GroupedACETable({
   items,
@@ -245,6 +287,16 @@ function GroupedACETable({
                 UOM
               </th>
               {sortHeader("rate", "Rate", "right")}
+              {/* Qty/Amount aren't sortable — ACEListParams.sortBy (adapter +
+                  backend contract, docs/API_CONTRACTS.md) only covers
+                  itemDescription/rate/createdAt, same as the plain,
+                  non-interactive Project/UOM headers already here. */}
+              <th scope="col" className="whitespace-nowrap px-4 py-3 text-right font-medium text-ink-muted">
+                Qty
+              </th>
+              <th scope="col" className="whitespace-nowrap px-4 py-3 text-right font-medium text-ink-muted">
+                Amount
+              </th>
             </tr>
           </thead>
           {groups.map(({ category, items: groupItems }) => {
@@ -252,7 +304,7 @@ function GroupedACETable({
             return (
               <tbody key={category}>
                 <tr className="border-b border-border bg-surface-muted/70">
-                  <td colSpan={5} className="px-4 py-2">
+                  <td colSpan={7} className="px-4 py-2">
                     <button
                       type="button"
                       onClick={() => toggleGroup(category)}
@@ -268,6 +320,9 @@ function GroupedACETable({
                       <Badge variant="neutral" className="font-normal">
                         {groupItems.length} {groupItems.length === 1 ? "item" : "items"}
                       </Badge>
+                      <span className="ml-auto text-sm font-normal tabular-nums text-ink-muted">
+                        Subtotal: {formatINR(groupItems.reduce((sum, i) => sum + itemAmount(i), 0))}
+                      </span>
                     </button>
                   </td>
                 </tr>
@@ -293,11 +348,35 @@ function GroupedACETable({
                       <td className="px-4 py-3 text-right align-middle tabular-nums text-ink">
                         {formatINR(item.rate)} / {ACE_UOM_CONFIG[item.uom].label}
                       </td>
+                      <td className="px-4 py-3 text-right align-middle tabular-nums text-ink">
+                        {item.quantity} {ACE_UOM_CONFIG[item.uom].label}
+                      </td>
+                      <td className="px-4 py-3 text-right align-middle tabular-nums font-medium text-ink">
+                        {formatINR(itemAmount(item))}
+                      </td>
                     </tr>
                   ))}
               </tbody>
             );
           })}
+          {/*
+            Grand total — sums every item across every group (collapsed or
+            not), not just what's currently visible: a subtotal that
+            silently changed depending on which groups happened to be
+            expanded would be misleading. A `tfoot` (not another `tbody`)
+            so it's visually/semantically the table's one closing summary
+            row, sticking to the bottom like `thead` sticks to the top.
+          */}
+          <tfoot className="sticky bottom-0 border-t-2 border-border bg-surface-muted">
+            <tr>
+              <td colSpan={5} className="px-4 py-3 text-right font-semibold text-ink">
+                Grand Total
+              </td>
+              <td colSpan={2} className="px-4 py-3 text-right font-semibold tabular-nums text-ink">
+                {formatINR(items.reduce((sum, i) => sum + itemAmount(i), 0))}
+              </td>
+            </tr>
+          </tfoot>
         </table>
       </div>
 
@@ -322,6 +401,9 @@ function GroupedACETable({
                 <Badge variant="neutral" className="font-normal">
                   {groupItems.length} {groupItems.length === 1 ? "item" : "items"}
                 </Badge>
+                <span className="ml-auto text-sm font-normal tabular-nums text-ink-muted">
+                  {formatINR(groupItems.reduce((sum, i) => sum + itemAmount(i), 0))}
+                </span>
               </button>
               {!isCollapsed && (
                 <div className="flex flex-col gap-3">
@@ -352,6 +434,16 @@ function GroupedACETable({
                             {formatINR(item.rate)} / {ACE_UOM_CONFIG[item.uom].label}
                           </dd>
                         </div>
+                        <div className="flex items-baseline justify-between gap-3 text-sm">
+                          <dt className="shrink-0 text-ink-muted">Qty</dt>
+                          <dd className="text-right tabular-nums text-ink">
+                            {item.quantity} {ACE_UOM_CONFIG[item.uom].label}
+                          </dd>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-3 text-sm">
+                          <dt className="shrink-0 text-ink-muted">Amount</dt>
+                          <dd className="text-right tabular-nums font-medium text-ink">{formatINR(itemAmount(item))}</dd>
+                        </div>
                       </dl>
                     </div>
                   ))}
@@ -360,6 +452,12 @@ function GroupedACETable({
             </div>
           );
         })}
+        {/* Grand total — same figure, same "every item regardless of which
+            groups are collapsed" rule as the desktop tfoot above. */}
+        <div className="flex items-center justify-between rounded-card border-2 border-border bg-surface-muted px-4 py-3 font-semibold text-ink">
+          <span>Grand Total</span>
+          <span className="tabular-nums">{formatINR(items.reduce((sum, i) => sum + itemAmount(i), 0))}</span>
+        </div>
       </div>
     </>
   );

@@ -1,5 +1,18 @@
 # Changelog
 
+## Added Quantity + Amount to the Accepted Cost Estimate (ACE) screen
+
+Direct stakeholder request, reviewing `/admin/supply-chain/ace`: "we should have quantity option as well so that we put quantity, the overall amount should also appear." Until now `ACEItem` was a pure per-unit rate catalog (`rate` in rupees per `uom`, no planned quantity anywhere), with the Add/Edit dialog only collecting Project/Category/Item Description/UOM/Rate/Notes.
+
+Added `quantity: number` to `ACEItem` (`src/types/domain/ace-item.ts`) — required, planned quantity in `uom` units for that line on that project. This sits alongside `rate`'s existing, unchanged meaning (the accepted per-unit rate a requisition/RFQ/PO is later checked against, per `docs/DATA_MODELS.md`) rather than replacing it; `RFQLine`'s existing snapshot of `ACEItem.rate` is untouched. `amount = rate * quantity` is never persisted as its own field — it's computed client-side at render time everywhere it's shown, the same "plain number, formatted only at render time" convention `rate` itself already followed (see the new `itemAmount` helper in `ace-table.tsx`).
+
+Wired through every surface:
+- **`ACEForm`** (`src/components/ace/ace-form.tsx`): a required "Quantity" input next to Rate, plus a read-only, live-updating "Amount" preview (watches Rate/Quantity/UOM via `react-hook-form`'s `watch`) so a user can see the line total before saving.
+- **`ACETable`** (`src/components/ace/ace-table.tsx`): both the flat list and the grouped-by-category view (desktop table + mobile cards) gained Qty and Amount columns. Each category group header now shows a rupee subtotal next to its item count, and the table ends with a Grand Total — summed across *every* item passed in, including collapsed groups, so it never silently depends on which groups happen to be expanded. (Flat/paginated mode labels its sum "Page Total" instead, since that view is genuinely only 10 rows at a time — unlike grouped mode, which fetches the full matching set — see `GROUPED_FETCH_SIZE` in `ace/page.tsx`.) Updated this file's own header comment: the existing "rate is never summed across categories, mixed UOMs" reasoning still holds for raw `rate`, but doesn't apply to `amount`, which is already unit-converted to rupees per row and so is always safe to sum.
+- **CSV export** (`handleExport` in `ace/page.tsx`): two new columns, `Quantity` and `Amount (INR)`, both bare numbers like the existing `Rate (INR)` column.
+- **Mock data** (`src/data/mock/ace-items.ts`): all 24 existing seed rows backfilled with a plausible quantity so the new columns/totals have real demo data immediately, instead of showing `0`/₹0 everywhere.
+- **Docs**: `docs/DATA_MODELS.md`'s `ACEItem` field table and `docs/API_CONTRACTS.md`'s `POST /api/ace-items` request body both updated to include `quantity`.
+
 ## Added an "Overall Progress" readout to the Project Schedule page
 
 Owner asked, after walking through `/admin/project-management/schedule`: the page shows per-activity progress (table + Gantt bar fill) but where does the *whole project's* overall percentage show up?

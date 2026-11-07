@@ -256,6 +256,7 @@ The acceptance/audit history required by Contract Management — every `Contract
 | `itemDescription` | `string` | yes | |
 | `uom` | `string` | yes | |
 | `rate` | `number` | yes | rupees per `uom` unit — the "accepted cost estimate" rate a requisition/RFQ/PO is later checked against |
+| `quantity` | `number` | yes | planned quantity, in `uom` units, for this line on this project — added per direct stakeholder request so the ACE screen can show an estimated `amount` (`rate * quantity`) alongside the rate, not just the rate alone. Computed client-side at render/export time only, never persisted as its own field (same convention as `rate`); doesn't change what `rate` itself means or what RFQ snapshots from it |
 | `notes` | `string` | no | |
 | `createdAt` / `updatedAt` | ISO `string` | yes | |
 

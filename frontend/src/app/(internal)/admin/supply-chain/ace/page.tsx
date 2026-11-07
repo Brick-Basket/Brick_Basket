@@ -120,18 +120,21 @@ function AdminACEContent() {
    * filters — not just the 10 shown on this page — as a `.csv` (opens
    * directly in Excel/Google Sheets/Numbers, no import step; same
    * no-dependency approach as the public Cost Estimator's "Excel" download,
-   * see `docs/OPEN_QUESTIONS.md` #77). `Rate` is exported as a bare number
-   * (not the "₹X / UOM" display string) with `UOM` in its own column, so a
-   * spreadsheet can actually treat it as a number — summing/averaging a
-   * mixed-UOM column is still the exporter's own call to make, same
-   * reasoning as why this table never sums Rate across categories itself.
+   * see `docs/OPEN_QUESTIONS.md` #77). `Rate`, `Quantity`, and `Amount`
+   * are all exported as bare numbers (not display strings like "₹X / UOM")
+   * with `UOM` in its own column, so a spreadsheet can actually treat them
+   * as numbers. Summing `Rate` across categories is still the exporter's
+   * own call to make (mixed UOMs, same reasoning `ACETable` documents),
+   * but `Amount` is already unit-converted to rupees per row, so summing
+   * *that* column in the spreadsheet is always valid — it's the same
+   * figure the in-app Grand Total/Subtotal rows show.
    */
   const handleExport = async () => {
     setExporting(true);
     try {
       const all = await aceAdapter.list({ ...filters, page: 1, pageSize: result?.total ?? 10000 });
       const projectName = (id: string) => allProjects.find((p) => p.id === id)?.name ?? "";
-      const header = ["Sr. No.", "Item", "Notes", "Category", "Project", "UOM", "Rate (INR)"];
+      const header = ["Sr. No.", "Item", "Notes", "Category", "Project", "UOM", "Rate (INR)", "Quantity", "Amount (INR)"];
       const rows = all.items.map((item, idx) => [
         idx + 1,
         item.itemDescription,
@@ -140,6 +143,8 @@ function AdminACEContent() {
         projectName(item.projectId),
         ACE_UOM_CONFIG[item.uom].label,
         item.rate,
+        item.quantity,
+        item.rate * item.quantity,
       ]);
       downloadCsv(`brickbasket-ace-rates-${new Date().toISOString().slice(0, 10)}`, [header, ...rows]);
     } finally {
