@@ -18,14 +18,22 @@
  * (`contracts-adapter.ts`) — nothing here is authoritative.
  */
 
-// CONFIGURABLE — pending confirmation (see docs/OPEN_QUESTIONS.md #3). The
-// owner requirements confirm a contract line item needs "a predefined
-// category dropdown" but never name the categories. Reused ahead of
-// schedule from the Finance/Cost Accounting category set the master
-// prompt confirms for Part 15 ("civil, mechanical, electrical, plumbing &
-// sanitary, finishing, labour, other") purely for internal consistency —
-// swap this union (and `contract-category-config.ts`) the moment the
-// client supplies the real list.
+// CONFIGURABLE — pending confirmation (see docs/OPEN_QUESTIONS.md #3 and
+// #91). The owner requirements confirm a contract line item needs "a
+// predefined category dropdown" but never name the categories. The first
+// 8 values (civil…design_consultancy) come from the Finance/Cost
+// Accounting category set the master prompt confirms for Part 15 ("civil,
+// mechanical, electrical, plumbing & sanitary, finishing, labour, other"),
+// reused ahead of schedule for internal consistency. The next 9
+// (earthwork…external_works) were added after the owner asked for "all
+// category option" alongside the existing 8, while looking at the
+// Contract line-item Category dropdown — taken from the fuller BOQ-style
+// trade taxonomy already surfaced from the owner's own reference Excel
+// packs (docs/OPEN_QUESTIONS.md #87(c)'s Command Center "Lists" sheet),
+// since the owner named no specific list of their own. Purely additive —
+// nothing existing was renamed or removed, so no seeded data needed a
+// migration. Swap this union (and `contract-category-config.ts`) the
+// moment the client supplies a different/final list.
 export type ContractCategory =
   | "civil"
   | "electrical"
@@ -34,6 +42,15 @@ export type ContractCategory =
   | "finishing"
   | "labour"
   | "design_consultancy"
+  | "earthwork"
+  | "rcc"
+  | "masonry"
+  | "plaster"
+  | "flooring"
+  | "painting"
+  | "waterproofing"
+  | "joinery"
+  | "external_works"
   | "other";
 
 // CONFIGURABLE — pending confirmation (see docs/OPEN_QUESTIONS.md #3 and

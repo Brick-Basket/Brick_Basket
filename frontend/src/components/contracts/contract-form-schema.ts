@@ -6,7 +6,7 @@ import { z } from "zod";
  * each other.
  */
 export const contractLineItemSchema = z.object({
-  category: z.enum(["civil", "electrical", "plumbing_sanitary", "mechanical", "finishing", "labour", "design_consultancy", "other"]),
+  category: z.enum(["civil", "electrical", "plumbing_sanitary", "mechanical", "finishing", "labour", "design_consultancy", "earthwork", "rcc", "masonry", "plaster", "flooring", "painting", "waterproofing", "joinery", "external_works", "other"]),
   description: z.string().min(2, "Add a description"),
   uom: z.string().min(1, "Add a unit"),
   quantity: z.coerce.number().positive("Quantity must be greater than 0"),

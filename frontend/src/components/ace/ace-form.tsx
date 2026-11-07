@@ -19,7 +19,7 @@ import type { ACEItem } from "@/types/domain/ace-item";
 
 const aceFormSchema = z.object({
   projectId: z.string().min(1, "Select a project"),
-  category: z.enum(["civil", "electrical", "plumbing_sanitary", "mechanical", "finishing", "labour", "design_consultancy", "other"]),
+  category: z.enum(["civil", "electrical", "plumbing_sanitary", "mechanical", "finishing", "labour", "design_consultancy", "earthwork", "rcc", "masonry", "plaster", "flooring", "painting", "waterproofing", "joinery", "external_works", "other"]),
   itemDescription: z.string().min(2, "Add an item description"),
   uom: z.enum(["kg", "sq_ft", "nos", "meter", "mt", "sq_mt", "bag_50kg", "cu_ft", "cu_m", "litre", "nos_1000"]),
   rate: z.coerce.number().nonnegative("Rate can't be negative"),

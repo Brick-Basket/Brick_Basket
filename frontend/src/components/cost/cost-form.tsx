@@ -17,7 +17,7 @@ import type { CostEntry } from "@/types/domain/cost-entry";
 
 const costFormSchema = z.object({
   projectId: z.string().min(1, "Select a project"),
-  category: z.enum(["civil", "electrical", "plumbing_sanitary", "mechanical", "finishing", "labour", "design_consultancy", "other"]),
+  category: z.enum(["civil", "electrical", "plumbing_sanitary", "mechanical", "finishing", "labour", "design_consultancy", "earthwork", "rcc", "masonry", "plaster", "flooring", "painting", "waterproofing", "joinery", "external_works", "other"]),
   budgetAmount: z.coerce.number().nonnegative("Budget can't be negative"),
   actualAmount: z.coerce.number().nonnegative("Actual can't be negative"),
   notes: z.string().optional(),

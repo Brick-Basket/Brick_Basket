@@ -6,10 +6,11 @@ import type { ContractCategory } from "@/types/domain/contract";
  * project, per the owner requirement's "Project association."
  *
  * `category` reuses `ContractCategory` rather than defining a new,
- * near-identical work-category union — the same 8-value set already
- * flagged CONFIGURABLE / not owner-confirmed in `contract.ts` and
- * `docs/OPEN_QUESTIONS.md` #23, now shared by a second module for
- * consistency (both are "workable rate by work category" concepts).
+ * near-identical work-category union — the same shared category set
+ * (17 values as of #91) already flagged CONFIGURABLE / not owner-confirmed
+ * in `contract.ts` and `docs/OPEN_QUESTIONS.md` #23/#91, now shared by a
+ * second module for consistency (both are "workable rate by work
+ * category" concepts).
  *
  * `uom` — Document 2 correction: "UOM should be a predefined dropdown
  * (KG, Sq.ft, Nos., Meter, MT, Sq.mt), not free text." Those 6 values are
