@@ -1,3 +1,5 @@
+import type { ACEUnitOfMeasure } from "@/types/domain/ace-item";
+
 /**
  * Stock Statement — Store Management, Part 11.
  *
@@ -6,6 +8,14 @@
  * Reference material list confirmed verbatim: Cement, Sand, Aggregate,
  * TMT Steel, Bricks, Tiles, Pipes, Electrical cable, Paint, Sanitary
  * fixtures, Other. "Values must be API-ready."
+ *
+ * `uom` reuses `ACEUnitOfMeasure` (ACE's own "Document 2 correction"
+ * predefined dropdown — see `src/components/ace/ace-uom-config.ts`)
+ * rather than free text, per direct owner feedback: "a dropdown of all
+ * units should be there, enable it if already added" — the same reuse
+ * `StoreRequisition.uom` already adopted. `"cu_m"` (Cubic Meter) was
+ * added to the shared list for this module's own seed data, which used
+ * `"cu.m"`.
  */
 export type StockMaterial =
   | "cement"
@@ -40,7 +50,7 @@ export interface StockEntry {
   material: StockMaterial;
   /** Free-text name, only meaningful when `material === "other"`. */
   otherMaterialName?: string;
-  uom: string;
+  uom: ACEUnitOfMeasure;
   /** ISO date (no time component) — the day this ledger row covers. */
   date: string;
   openingStock: number;

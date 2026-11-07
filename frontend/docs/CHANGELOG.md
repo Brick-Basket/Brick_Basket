@@ -1,5 +1,30 @@
 # Changelog
 
+## Three owner-reported fixes: MR step label, Stock Statement Unit dropdown, Invoice payment status going stale
+
+### Renamed the MR status timeline's 3rd step from "Stores Decision" to "Stores Approval"
+
+Direct stakeholder feedback, reviewing a Material Requisition's detail page: "in place of Stores Decision, Stores Approval should be there." One-line change in `STORE_REQUISITION_STATUS_STEPS` (`src/components/store-requisitions/store-requisition-status-config.ts`) — this is a display label only, the underlying `"approved"`/`"rejected"` status values and workflow are unchanged.
+
+### Made the Stock Statement "Add Stock Entry" Unit field a predefined dropdown
+
+Direct stakeholder feedback, reviewing `/admin/stores/stock`: the Unit field was still the old free-text `<Input placeholder="bag, cu.m, kg…">` with a browser autocomplete popup, not a real dropdown — the same correction already applied to ACE and Material Requisitions. Reused `ACE_UOM_CONFIG`/`ACE_UOM_ORDER` (`src/components/ace/ace-uom-config.ts`) a third time:
+
+- **`src/types/domain/ace-item.ts`**: added `"cu_m"` (Cubic Meter) to the shared `ACEUnitOfMeasure` union and to `ACE_UOM_CONFIG`/`ACE_UOM_ORDER` — Stock Statement's own seed data used `"cu.m"`, which none of the existing 10 codes covered (`cu_ft` is cubic *feet*, a different unit); same "preserve real data, don't silently reinterpret it" precedent as the original 4 ACE-only additions.
+- **`src/types/domain/stock-entry.ts`**: `StockEntry.uom` (and the derived `Create`/`UpdateStockEntryInput`) changed from `string` to `ACEUnitOfMeasure`.
+- **`StockForm`** (`src/components/stock/stock-form.tsx`): Unit field is now a `<Select>` populated from `ACE_UOM_ORDER`/`ACE_UOM_CONFIG`.
+- **`StockTable`**: the Unit column now renders via the shared `uomLabel()` helper instead of the raw stored value.
+- **Mock data** (`src/data/mock/stock-entries.ts`): all 14 existing records' free-text `uom` values migrated to the matching predefined codes (`"bag"` → `"bag_50kg"`, `"cu.m"` → `"cu_m"`, `"each"` → `"nos"`, `"sq.m"` → `"sq_mt"`, `"sq.ft"` → `"sq_ft"`; `"kg"`/`"litre"`/`"meter"` already matched).
+- `ACEForm`'s and `StoreRequisitionForm`'s own `uom` zod schemas (listing the union's values explicitly) updated to include `"cu_m"` so they stay exhaustive against the now-11-value `ACEUnitOfMeasure` union.
+
+### Fixed an Invoice's Payment Status staying "Unpaid"/"Partially Paid" after recording the matching payment
+
+Direct stakeholder feedback: "when I have paid that amount in payments tab, it should reflect in invoice that it is paid." Root cause in `AdminPaymentsContent` (`src/app/(internal)/admin/finance/payments/page.tsx`): `InvoiceTable`'s Payment Status column is driven by a *separate*, unpaginated `useVendorPayments()` call (fetches every `"payment"`-direction row just to compute each invoice's paid/partial/unpaid status), distinct from the paginated `vendorPaymentsQuery` backing the "Payment Entries" list below it. Adding a payment only ever called `vendorPaymentsQuery.refetch()`, so `useVendorPayments()`'s snapshot stayed frozen at whatever it was when the page first loaded — a newly recorded payment was correctly saved and showed up in Payment Entries, but the Invoice above it kept showing its stale status until a full page reload re-ran `useVendorPayments()` from scratch.
+
+Fixed by capturing `useVendorPayments()`'s own `refetch` and calling it alongside `vendorPaymentsQuery.refetch()` in the "Add Payment" dialog's `onSuccess` handler.
+
+Verified all three live: MR detail page's 3rd timeline step now reads "Stores Approval"; the Stock Statement Unit dropdown lists all 11 units including the new "Cubic Meter", and the migrated table rows show correct labels ("Bag (50kg)", "Cubic Meter", "Litre", "Nos.", etc.) instead of raw codes; recording a ₹95,000 payment against VINV-2026-066 (previously "Unpaid") flipped its badge to "Paid" immediately, with no reload. `tsc --noEmit` clean throughout.
+
 ## Connected GRN receipts to the Invoices & Payments tab ("everything is interconnected")
 
 Direct stakeholder feedback, reviewing `/admin/finance/payments`: "kindly understand that everything is interconnected and the GRN I recorded, its receipt was not showing in this tab, whatever amount we will have to pay must be showing in this payment module." Until now `GRN` (goods received against a PO) and `Invoice` (what a vendor billed against a PO) were two fully independent children of the same `PurchaseOrder`, with nothing on screen linking them — recording a GRN never surfaced anywhere on the Invoices tab, and a received PO with no Invoice yet was simply invisible there.

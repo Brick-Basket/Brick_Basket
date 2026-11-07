@@ -13,6 +13,7 @@ import { useSession } from "@/components/providers/auth-provider";
 import { useCreateStockEntry, useStockTrace, useUpdateStockEntry } from "@/hooks/use-stock";
 import { useProjects } from "@/hooks/use-projects";
 import { STOCK_MATERIAL_CONFIG, STOCK_MATERIAL_ORDER } from "@/components/stock/stock-material-config";
+import { ACE_UOM_CONFIG, ACE_UOM_ORDER } from "@/components/ace/ace-uom-config";
 import type { StockEntry } from "@/types/domain/stock-entry";
 
 // FRONTEND IMPLEMENTATION DECISION (post-Part-20 stabilization pass, Phase 12):
@@ -22,12 +23,19 @@ import type { StockEntry } from "@/types/domain/stock-entry";
 // discriminator pattern in this app (MRC's `source`, DPR's "Other" branch,
 // GSTR's `type`, Payment's `direction`), all of which enforce their
 // conditional field via `.superRefine()`. Fixed here the same way.
+//
+// Unit ("uom") is a predefined dropdown, not free text — direct owner
+// feedback: "a dropdown of all units should be there, enable it if
+// already added." Reuses ACE's own `ACE_UOM_ORDER`/`ACE_UOM_CONFIG`
+// (see src/components/ace/ace-uom-config.ts), the same shared list
+// Store Requisitions already adopted, rather than a third free-text
+// Unit input in this codebase.
 const stockFormSchema = z
   .object({
     projectId: z.string().min(1, "Select a project"),
     material: z.enum(["cement", "sand", "aggregate", "tmt_steel", "bricks", "tiles", "pipes", "electrical_cable", "paint", "sanitary_fixtures", "other"]),
     otherMaterialName: z.string().optional(),
-    uom: z.string().min(1, "Add a unit"),
+    uom: z.enum(["kg", "sq_ft", "nos", "meter", "mt", "sq_mt", "bag_50kg", "cu_ft", "cu_m", "litre", "nos_1000"]),
     date: z.string().min(1, "Select a date"),
     openingStock: z.coerce.number().nonnegative("Can't be negative"),
     receivedToday: z.coerce.number().nonnegative("Can't be negative"),
@@ -76,7 +84,7 @@ export function StockForm({
       projectId: entry?.projectId ?? "",
       material: entry?.material ?? "cement",
       otherMaterialName: entry?.otherMaterialName ?? "",
-      uom: entry?.uom ?? "",
+      uom: entry?.uom ?? "kg",
       date: entry?.date ?? new Date().toISOString().slice(0, 10),
       openingStock: entry?.openingStock ?? 0,
       receivedToday: entry?.receivedToday ?? 0,
@@ -198,7 +206,13 @@ export function StockForm({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Unit" htmlFor="stock-uom" required error={errors.uom?.message}>
-          <Input id="stock-uom" placeholder="bag, cu.m, kg…" invalid={!!errors.uom} {...register("uom")} />
+          <Select id="stock-uom" invalid={!!errors.uom} {...register("uom")}>
+            {ACE_UOM_ORDER.map((u) => (
+              <option key={u} value={u}>
+                {ACE_UOM_CONFIG[u].label}
+              </option>
+            ))}
+          </Select>
         </FormField>
         <FormField label="Date" htmlFor="stock-date" required error={errors.date?.message}>
           <Input id="stock-date" type="date" invalid={!!errors.date} {...register("date")} />

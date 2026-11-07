@@ -473,7 +473,7 @@ Relationships: `GRNLineItem → GRN` (many-to-one), `GRNLineItem → PurchaseOrd
 | `projectId` | `string` | yes | → `Project.id` |
 | `material` | `StockMaterial` (11-value union — see `docs/STATUS_DEFINITIONS.md`) | yes | owner-confirmed reference material list |
 | `otherMaterialName` | `string` | conditionally | only meaningful when `material === "other"` |
-| `uom` | `string` | yes | "Unit" |
+| `uom` | `ACEUnitOfMeasure` | yes | "Unit" — predefined dropdown, reusing ACE's own units list (`src/components/ace/ace-uom-config.ts`) rather than free text, same reuse `StoreRequisition.uom` already adopted; `"cu_m"` (Cubic Meter) was added to that shared list for this module's own seed data |
 | `date` | ISO date `string` | yes | the day this ledger row covers |
 | `openingStock` / `receivedToday` / `consumedToday` | `number` | yes | |
 | `supplierName` | `string` | no | free text, not a `Vendor.id` reference — **FRONTEND IMPLEMENTATION DECISION**, see `docs/OPEN_QUESTIONS.md` #32 |

@@ -28,6 +28,6 @@ export const STORE_REQUISITION_STATUS_ORDER: StoreRequisitionStatus[] = [
 export const STORE_REQUISITION_STATUS_STEPS: { key: string; label: string }[] = [
   { key: "draft", label: "Draft" },
   { key: "submitted", label: "Submitted" },
-  { key: "decision", label: "Stores Decision" },
+  { key: "decision", label: "Stores Approval" },
   { key: "issued", label: "Issued" },
 ];

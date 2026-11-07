@@ -73,7 +73,16 @@ function AdminPaymentsContent() {
   const [invoiceFilters, setInvoiceFilters] = useState<InvoiceListParams>({ page: 1, pageSize: PAGE_SIZE, sortBy: "invoiceDate", sortDir: "desc" });
   const [editingInvoice, setEditingInvoice] = useState<Invoice | null>(null);
   const invoicesQuery = useInvoices(invoiceFilters);
-  const { result: vendorPaymentsResult } = useVendorPayments();
+  // BUG FIX (owner report: a newly recorded payment never flipped its
+  // invoice's Payment Status badge from "Unpaid"/"Partially Paid" without
+  // a full page reload): `InvoiceTable`'s payment-status column is driven
+  // by THIS separate, unpaginated `useVendorPayments()` call (not by
+  // `vendorPaymentsQuery` below, which only backs the paginated "Payment
+  // Entries" list) — adding a payment used to refetch only the latter, so
+  // this one kept serving its stale initial-load snapshot. Its `refetch`
+  // is now captured and called alongside `vendorPaymentsQuery.refetch()`
+  // wherever a payment is created/edited, below.
+  const { result: vendorPaymentsResult, refetch: refetchVendorPaymentsSummary } = useVendorPayments();
 
   // "Everything interconnected" fix: a GRN never auto-creates an Invoice
   // (the real vendor bill is still entered by hand), but until now nothing
@@ -386,6 +395,7 @@ function AdminPaymentsContent() {
           onSuccess={() => {
             closeAddDialog();
             vendorPaymentsQuery.refetch();
+            refetchVendorPaymentsSummary();
           }}
         />
       </Dialog>

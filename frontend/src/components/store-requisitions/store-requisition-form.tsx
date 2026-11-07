@@ -34,7 +34,7 @@ const storeRequisitionFormSchema = z
     requestDate: z.string().min(1, "Select a date"),
     material: z.enum(["cement", "sand", "aggregate", "tmt_steel", "bricks", "tiles", "pipes", "electrical_cable", "paint", "sanitary_fixtures", "other"]),
     otherMaterialName: z.string().optional(),
-    uom: z.enum(["kg", "sq_ft", "nos", "meter", "mt", "sq_mt", "bag_50kg", "cu_ft", "litre", "nos_1000"]),
+    uom: z.enum(["kg", "sq_ft", "nos", "meter", "mt", "sq_mt", "bag_50kg", "cu_ft", "cu_m", "litre", "nos_1000"]),
     requestedQuantity: z.coerce.number().positive("Must be greater than 0"),
     remarks: z.string().optional(),
   })
