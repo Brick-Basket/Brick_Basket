@@ -976,6 +976,14 @@ Request body (frontend type: `UpdateInvoiceInput`): any subset of `{ invoiceNumb
 
 Response `200`: the updated `Invoice`.
 
+#### `GET /api/invoices/pending` — issued POs with a GRN recorded but no Invoice yet — `finance:read`
+
+Backs `PendingInvoicesPanel` (the "Goods received, not yet invoiced" banner on the Invoices tab) — direct stakeholder feedback: "the GRN I recorded, its receipt was not showing in this tab, whatever amount we will have to pay must be showing in this payment module." Frontend: `InvoiceAdapter.listPendingInvoices` joins `PurchaseOrder` (`status: "issued"`), `GRN`, and `Invoice` at read time rather than this being a stored entity.
+
+Query params, all optional: `projectId` (string, exact match).
+
+Response `200`: `PendingInvoiceSummary[]` — `{ purchaseOrderId, poNumber, vendorId, projectId, lastReceivedAt, grnCount, receivedValue }[]`, one row per issued PO with ≥1 GRN and 0 Invoices, sorted by `lastReceivedAt` descending. `receivedValue` is `Σ(receivedQuantity × rate)` across every line item of every GRN against that PO — see `docs/DATA_MODELS.md`'s `PendingInvoiceSummary` section for the full field table.
+
 Errors (all Invoice endpoints): `401` unauthenticated, `403` missing permission, `404` unknown invoice or purchase order, `422` validation (including the issued-PO rule above).
 
 The invoice-copy fields are metadata-only (`invoiceCopyFileName`/`invoiceCopyFileSizeBytes`) — no file-upload/storage endpoint exists for this part, a scaled-down version of `Document`'s file handling (Part 6).

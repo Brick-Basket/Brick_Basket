@@ -1,5 +1,19 @@
 # Changelog
 
+## Connected GRN receipts to the Invoices & Payments tab ("everything is interconnected")
+
+Direct stakeholder feedback, reviewing `/admin/finance/payments`: "kindly understand that everything is interconnected and the GRN I recorded, its receipt was not showing in this tab, whatever amount we will have to pay must be showing in this payment module." Until now `GRN` (goods received against a PO) and `Invoice` (what a vendor billed against a PO) were two fully independent children of the same `PurchaseOrder`, with nothing on screen linking them — recording a GRN never surfaced anywhere on the Invoices tab, and a received PO with no Invoice yet was simply invisible there.
+
+**Deliberately not "GRN auto-creates an Invoice"** — a real vendor invoice's number, date, and billed amount are physical paper the owner still has to enter by hand, and can legitimately differ from the received value (freight, taxes, a partial delivery). Instead, added a read-only join that surfaces the connection and prefills a starting point:
+
+- **`InvoiceAdapter.listPendingInvoices()`** (`src/lib/api/adapters/invoices-adapter.ts`) — new cross-adapter method (same pattern as `create`'s existing `purchaseOrdersAdapter` dependency, now also calling `grnAdapter`) that joins every `"issued"` PO against its GRNs and existing Invoices, returning one `PendingInvoiceSummary` per PO with ≥1 GRN recorded and 0 Invoices — `receivedValue` is `Σ(receivedQuantity × rate)` across every line item of every GRN against that PO.
+- **`PendingInvoicesPanel`** (`src/components/invoices/pending-invoices-panel.tsx`) — a "Goods received, not yet invoiced" banner rendered above the Invoices table on `/admin/finance/payments`, listing each pending PO with its vendor, project, GRN count, last-received date, and received value, plus an "Add Invoice" shortcut per row. Renders nothing once every received PO has been invoiced.
+- **`InvoiceForm`** gained a `prefill` prop (create mode only) that seeds the Purchase Order and Invoice Amount fields from the panel's shortcut — both stay fully editable before submit. Fixed a race condition where the PO `<select>`'s options load asynchronously (`usePurchaseOrders`), so a prefilled `purchaseOrderId` set before the matching `<option>` exists was silently dropped by the native select; now re-applied via `setValue` once that option is actually in the list.
+- **`usePendingInvoices`** (`src/hooks/use-invoices.ts`) — the hook backing the panel, following the same project filter as the Invoices tab.
+- **Docs**: `docs/DATA_MODELS.md` gained a `PendingInvoiceSummary` section and `docs/API_CONTRACTS.md` a new `GET /api/invoices/pending` endpoint.
+
+Verified: `tsc --noEmit` clean; visually confirmed live — with the mock data's 3 GRN-received-but-unbilled POs (Gorakhpur Business Park, Riverside Apartments, Heritage Resort), the panel correctly listed all three with their received values (₹1,93,200 / ₹1,43,000 / ₹2,76,000), and the "Add Invoice" shortcut correctly prefilled both the Purchase Order and Invoice Amount fields.
+
 ## Made the Material Requisition "Unit" field a predefined dropdown, reusing ACE's units list
 
 Direct stakeholder request, reviewing the "New Material Requisition" dialog on `/admin/stores/requisitions`: "in this, a dropdown of all units should be there, enable it if already added." The hint that a units dropdown might "already be added" was correct — ACE's own UOM field had already gone through exactly this correction (`ACE_UOM_CONFIG`/`ACE_UOM_ORDER` in `src/components/ace/ace-uom-config.ts`, its own "Document 2 correction": "UOM should be a predefined dropdown, not free text"), and it was the only predefined units list anywhere in this codebase. Rather than inventing a second one, Store (Material) Requisitions now reuses it directly.

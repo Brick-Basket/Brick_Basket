@@ -10,16 +10,17 @@ import { LoadingSkeleton } from "@/components/domain/loading-skeleton";
 import { Pagination } from "@/components/domain/pagination";
 import { PermissionGuard } from "@/components/shell/permission-guard";
 import { usePermission } from "@/lib/permissions/use-permission";
-import { useInvoices } from "@/hooks/use-invoices";
+import { useInvoices, usePendingInvoices } from "@/hooks/use-invoices";
 import { usePayments, useVendorPayments } from "@/hooks/use-payments";
 import { useProjectContext } from "@/components/providers/project-provider";
 import { InvoiceFilters } from "@/components/invoices/invoice-filters";
 import { InvoiceTable } from "@/components/invoices/invoice-table";
 import { InvoiceForm } from "@/components/invoices/invoice-form";
+import { PendingInvoicesPanel } from "@/components/invoices/pending-invoices-panel";
 import { PaymentFilters } from "@/components/payments/payment-filters";
 import { PaymentTable } from "@/components/payments/payment-table";
 import { PaymentForm } from "@/components/payments/payment-form";
-import type { Invoice } from "@/types/domain/invoice";
+import type { Invoice, PendingInvoiceSummary } from "@/types/domain/invoice";
 import type { Payment } from "@/types/domain/payment";
 import type { InvoiceListParams } from "@/lib/api/adapters/invoices-adapter";
 import type { PaymentListParams } from "@/lib/api/adapters/payments-adapter";
@@ -73,6 +74,13 @@ function AdminPaymentsContent() {
   const [editingInvoice, setEditingInvoice] = useState<Invoice | null>(null);
   const invoicesQuery = useInvoices(invoiceFilters);
   const { result: vendorPaymentsResult } = useVendorPayments();
+
+  // "Everything interconnected" fix: a GRN never auto-creates an Invoice
+  // (the real vendor bill is still entered by hand), but until now nothing
+  // on this tab showed that a PO HAD been received and still had no
+  // Invoice against it — see PendingInvoicesPanel's own header comment.
+  const [invoicePrefill, setInvoicePrefill] = useState<{ purchaseOrderId: string; invoiceAmount: number } | null>(null);
+  const pendingInvoicesQuery = usePendingInvoices(invoiceFilters.projectId);
 
   // Paginated vendor-payment ledger for the "Payment Entries" section of
   // the Invoices & Payments tab — separate from `useVendorPayments` above,
@@ -153,10 +161,24 @@ function AdminPaymentsContent() {
     setAddDialog(null);
     setEditingInvoice(null);
     setEditingPayment(null);
+    setInvoicePrefill(null);
+  };
+
+  const openAddInvoice = () => {
+    setEditingInvoice(null);
+    setInvoicePrefill(null);
+    setAddDialog("invoice");
   };
 
   const openEditInvoice = (invoice: Invoice) => {
     setEditingInvoice(invoice);
+    setInvoicePrefill(null);
+    setAddDialog("invoice");
+  };
+
+  const openPendingInvoice = (summary: PendingInvoiceSummary) => {
+    setEditingInvoice(null);
+    setInvoicePrefill({ purchaseOrderId: summary.purchaseOrderId, invoiceAmount: summary.receivedValue });
     setAddDialog("invoice");
   };
 
@@ -189,12 +211,16 @@ function AdminPaymentsContent() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-heading text-lg font-semibold text-ink">Invoices</h2>
             <PermissionGuard permission="finance:write">
-              <Button size="sm" onClick={() => setAddDialog("invoice")}>
+              <Button size="sm" onClick={openAddInvoice}>
                 <Plus className="h-4 w-4" aria-hidden />
                 Add Invoice
               </Button>
             </PermissionGuard>
           </div>
+
+          {pendingInvoicesQuery.status === "success" && (
+            <PendingInvoicesPanel items={pendingInvoicesQuery.items} onAddInvoice={openPendingInvoice} />
+          )}
 
           <InvoiceFilters value={invoiceFilters} onChange={handleInvoiceFiltersChange} />
 
@@ -336,10 +362,12 @@ function AdminPaymentsContent() {
         <InvoiceForm
           mode={editingInvoice ? "edit" : "create"}
           invoice={editingInvoice ?? undefined}
+          prefill={invoicePrefill ?? undefined}
           onCancel={closeAddDialog}
           onSuccess={() => {
             closeAddDialog();
             invoicesQuery.refetch();
+            pendingInvoicesQuery.refetch();
           }}
         />
       </Dialog>

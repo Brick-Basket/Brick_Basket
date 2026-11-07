@@ -682,6 +682,22 @@ The owner's "PO/vendor code/invoice details/invoice amount/invoice copy/payment 
 
 No stored status field — `paymentStatus` (`"unpaid"`/`"partially_paid"`/`"paid"`) is always computed at render time from the sum of `Payment` rows referencing this invoice (`src/components/payments/payment-math.ts`), never persisted. Relationships: `Invoice → PurchaseOrder` (many-to-one), `Invoice ← Payment[]` (one-to-many, `direction: "payment"` only). Read/written by the Invoices tab of `/admin/finance/payments`.
 
+### `PendingInvoiceSummary` — computed, not a stored entity
+
+Direct stakeholder feedback on the Invoices & Payments tab: "the GRN I recorded, its receipt was not showing in this tab, whatever amount we will have to pay must be showing in this payment module." `GRN` (goods received) and `Invoice` (what's billed) are deliberately separate entities — a `GRN` never auto-creates an `Invoice`, since the actual vendor invoice number/date/amount is real-world paper the owner still has to enter — but until now nothing connected the two on screen.
+
+`InvoiceAdapter.listPendingInvoices()` (`src/lib/api/adapters/invoices-adapter.ts`) joins every `"issued"` `PurchaseOrder` against its `GRN`s and existing `Invoice`s at read time and returns one row per PO that has at least one `GRN` recorded but no `Invoice` yet:
+
+| Field | Type | Notes |
+|---|---|---|
+| `purchaseOrderId` / `poNumber` | `string` | |
+| `vendorId` / `projectId` | `string` | denormalized from the PO |
+| `lastReceivedAt` | ISO date `string` | the most recent GRN's `receivedAt` among every GRN against this PO |
+| `grnCount` | `number` | |
+| `receivedValue` | `number` | sum of `receivedQuantity * rate` across every line item of every GRN against this PO — a suggested starting amount, not necessarily the vendor's final billed figure (freight/taxes/partial delivery can differ) |
+
+Rendered as the "Goods received, not yet invoiced" panel (`PendingInvoicesPanel`, `src/components/invoices/pending-invoices-panel.tsx`) above the Invoices table; its "Add Invoice" shortcut prefills `InvoiceForm`'s Purchase Order and Invoice Amount fields with this row's `purchaseOrderId`/`receivedValue` — both remain fully editable before submit.
+
 ## Payment — implemented (Part 16)
 
 `src/types/domain/payment.ts` · adapter: `src/lib/api/adapters/payments-adapter.ts` (`PaymentAdapter`, mock-backed — a cross-adapter dependency: `create` calls `invoiceAdapter.get` or `contractsAdapter.get` depending on `direction`, never their mock arrays directly) · mock data: `src/data/mock/payments.ts` (4 records — 2 vendor payments, 2 customer receipts) · full contract: `docs/API_CONTRACTS.md`.

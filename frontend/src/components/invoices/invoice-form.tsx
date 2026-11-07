@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -38,15 +38,24 @@ type InvoiceFormValues = z.infer<typeof invoiceFormSchema>;
  * The invoice-copy file input is metadata-only — no real bytes are ever
  * stored, the same scaled-down treatment `DocumentUploadForm` gives file
  * metadata (Part 6); see `invoice.ts`'s header comment.
+ *
+ * `prefill` (create mode only) seeds the PO + a suggested amount from the
+ * "Goods Received — Pending Invoice" panel's "Add Invoice" shortcut
+ * (`PendingInvoicesPanel`) — both fields stay fully editable, the GRN
+ * received value is only a starting point, not the vendor's final billed
+ * figure.
  */
 export function InvoiceForm({
   mode,
   invoice,
+  prefill,
   onCancel,
   onSuccess,
 }: {
   mode: "create" | "edit";
   invoice?: Invoice;
+  /** Create mode only — seeds the Purchase Order + a suggested amount, both still editable. */
+  prefill?: { purchaseOrderId: string; invoiceAmount: number };
   onCancel: () => void;
   onSuccess: (invoice: Invoice) => void;
 }) {
@@ -62,17 +71,32 @@ export function InvoiceForm({
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<InvoiceFormValues>({
     resolver: zodResolver(invoiceFormSchema),
     defaultValues: {
-      purchaseOrderId: invoice?.purchaseOrderId ?? "",
+      purchaseOrderId: invoice?.purchaseOrderId ?? prefill?.purchaseOrderId ?? "",
       invoiceNumber: invoice?.invoiceNumber ?? "",
       invoiceDate: invoice?.invoiceDate ?? "",
-      invoiceAmount: invoice?.invoiceAmount ?? 0,
+      invoiceAmount: invoice?.invoiceAmount ?? prefill?.invoiceAmount ?? 0,
       notes: invoice?.notes ?? "",
     },
   });
+
+  // The PO list above loads asynchronously, so a `prefill.purchaseOrderId`
+  // set at mount (before any <option> for it exists yet) is silently
+  // dropped by the native <select> — react-hook-form's `register` only
+  // applies `defaultValues` once, at mount. Re-apply it once the matching
+  // option is actually in the list, so the "Add Invoice" shortcut from
+  // PendingInvoicesPanel reliably lands on the right PO instead of
+  // silently falling back to the empty placeholder.
+  useEffect(() => {
+    if (mode !== "create" || !prefill?.purchaseOrderId) return;
+    if (poResult?.items.some((po) => po.id === prefill.purchaseOrderId)) {
+      setValue("purchaseOrderId", prefill.purchaseOrderId);
+    }
+  }, [poResult, prefill, mode, setValue]);
 
   const onSubmit = async (values: InvoiceFormValues) => {
     if (!session) return;

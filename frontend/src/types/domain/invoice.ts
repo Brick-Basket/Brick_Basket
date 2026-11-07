@@ -59,3 +59,33 @@ export type CreateInvoiceInput = {
 };
 
 export type UpdateInvoiceInput = Partial<Omit<CreateInvoiceInput, "purchaseOrderId">>;
+
+/**
+ * A `PurchaseOrder` that has at least one `GRN` recorded against it (goods
+ * actually received) but no `Invoice` yet — computed at read time, never
+ * persisted, same "computed, not stored" convention `paymentStatus` above
+ * already uses. Added per direct stakeholder feedback on the Invoices &
+ * Payments tab: *"the GRN I recorded, its receipt was not showing in this
+ * tab, whatever amount we will have to pay must be showing in this payment
+ * module."* Surfaces exactly that connection — see
+ * `InvoiceAdapter.listPendingInvoices` (`src/lib/api/adapters/invoices-adapter.ts`).
+ */
+export interface PendingInvoiceSummary {
+  purchaseOrderId: string;
+  poNumber: string;
+  vendorId: string;
+  projectId: string;
+  /** The most recent GRN's `receivedAt` among every GRN recorded against this PO. */
+  lastReceivedAt: string;
+  /** How many GRNs have been recorded against this PO — a delivery is often split across more than one. */
+  grnCount: number;
+  /**
+   * Sum of `receivedQuantity * rate` across every line item of every GRN
+   * recorded against this PO — the suggested amount to invoice/pay, not
+   * necessarily the vendor's final billed figure (freight, taxes, or a
+   * partial delivery can make the real invoice differ). Prefilled into
+   * `InvoiceForm` as a starting point, always editable before submit.
+   */
+  receivedValue: number;
+}
+

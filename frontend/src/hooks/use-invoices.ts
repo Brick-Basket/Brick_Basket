@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { invoiceAdapter, type InvoiceActor, type InvoiceListParams, type InvoiceListResult } from "@/lib/api/adapters/invoices-adapter";
-import type { CreateInvoiceInput, UpdateInvoiceInput } from "@/types/domain/invoice";
+import type { CreateInvoiceInput, PendingInvoiceSummary, UpdateInvoiceInput } from "@/types/domain/invoice";
 
 type Status = "idle" | "loading" | "success" | "error";
 
@@ -39,6 +39,44 @@ export function useInvoices(params: InvoiceListParams) {
   const refetch = useCallback(() => setReloadToken((t) => t + 1), []);
 
   return { status, error, result, refetch };
+}
+
+/**
+ * Issued POs with a GRN recorded but no Invoice yet, for the "Goods
+ * Received — Pending Invoice" panel on the Invoices & Payments tab
+ * (`/admin/finance/payments`). See `InvoiceAdapter.listPendingInvoices`'s
+ * own header comment for why this exists.
+ */
+export function usePendingInvoices(projectId?: string) {
+  const [status, setStatus] = useState<Status>("idle");
+  const [error, setError] = useState<string | null>(null);
+  const [items, setItems] = useState<PendingInvoiceSummary[]>([]);
+  const [reloadToken, setReloadToken] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    setStatus("loading");
+    setError(null);
+    invoiceAdapter
+      .listPendingInvoices({ projectId })
+      .then((res) => {
+        if (cancelled) return;
+        setItems(res);
+        setStatus("success");
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        setStatus("error");
+        setError(e instanceof Error ? e.message : "Could not load pending invoices. Please try again.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, reloadToken]);
+
+  const refetch = useCallback(() => setReloadToken((t) => t + 1), []);
+
+  return { status, error, items, refetch };
 }
 
 function useMutation<Args extends unknown[], Result>(fn: (...args: Args) => Promise<Result>) {
