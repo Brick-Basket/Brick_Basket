@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Mail, Phone } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Mail, Phone, UserCheck } from "lucide-react";
 import { Sheet } from "@/components/ui/sheet";
 import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -11,10 +12,12 @@ import { ErrorState } from "@/components/domain/error-state";
 import { ConfirmationDialog } from "@/components/domain/confirmation-dialog";
 import { PermissionGuard } from "@/components/shell/permission-guard";
 import { findDemoUserById } from "@/lib/auth/mock-users";
-import { useLead, useTransitionLead } from "@/hooks/use-leads";
+import { useSession } from "@/components/providers/auth-provider";
+import { useLead, useTransitionLead, useConvertLeadToCustomer } from "@/hooks/use-leads";
 import { LEAD_SOURCE_CONFIG } from "@/components/leads/lead-source-config";
 import { LEAD_STATUS_CONFIG, LEAD_STATUS_ORDER } from "@/components/leads/lead-status-config";
 import { LeadActivityLog } from "@/components/leads/lead-activity-log";
+import { ADMIN_ROUTES } from "@/lib/constants/routes";
 import type { LeadStatus } from "@/types/domain/lead";
 
 /**
@@ -34,7 +37,11 @@ export function LeadDetailDrawer({
 }) {
   const { status, error, lead, activities, refetch } = useLead(leadId);
   const { submit: transition, status: transitionStatus, error: transitionError } = useTransitionLead();
+  const { submit: convertToCustomer, status: convertStatus, error: convertError } = useConvertLeadToCustomer();
+  const { session } = useSession();
+  const router = useRouter();
   const [pendingStatus, setPendingStatus] = useState<LeadStatus | null>(null);
+  const [confirmingConvert, setConfirmingConvert] = useState(false);
 
   // BUG FIX: this used to call setPendingStatus(null) unconditionally,
   // closing the confirmation dialog even when `transition` failed — a
@@ -52,6 +59,20 @@ export function LeadDetailDrawer({
     }
   };
 
+  // See `useConvertLeadToCustomer` (`claude/REFERENCE_SITE_ADMIN_AUDIT.md`
+  // gap #6) — on success, navigate straight to the new Customer record
+  // rather than just refetching, since the lead itself leaves this drawer's
+  // "actionable" state the moment it's converted.
+  const handleConfirmConvert = async () => {
+    if (!lead || !session) return;
+    const customer = await convertToCustomer(lead, { id: session.user.id, name: session.user.name });
+    if (customer) {
+      setConfirmingConvert(false);
+      onClose();
+      router.push(`${ADMIN_ROUTES.customers}/${customer.id}`);
+    }
+  };
+
   return (
     <>
       <Sheet
@@ -62,9 +83,17 @@ export function LeadDetailDrawer({
         footer={
           lead && (
             <PermissionGuard permission="leads:write">
-              <Button className="w-full" variant="outline" onClick={() => onEdit(lead.id)}>
-                Edit Lead
-              </Button>
+              <div className="flex w-full gap-2">
+                {lead.status !== "converted" && (
+                  <Button className="flex-1" variant="secondary" onClick={() => setConfirmingConvert(true)}>
+                    <UserCheck className="h-4 w-4" aria-hidden />
+                    Convert to Customer
+                  </Button>
+                )}
+                <Button className="flex-1" variant="outline" onClick={() => onEdit(lead.id)}>
+                  Edit Lead
+                </Button>
+              </div>
             </PermissionGuard>
           )
         }
@@ -176,6 +205,21 @@ export function LeadDetailDrawer({
         confirmLabel="Change Status"
         loading={transitionStatus === "loading"}
         error={transitionError}
+      />
+
+      <ConfirmationDialog
+        open={confirmingConvert}
+        onClose={() => setConfirmingConvert(false)}
+        onConfirm={handleConfirmConvert}
+        title="Convert this lead to a Customer?"
+        description={
+          lead
+            ? `Creates a new Customer record for "${lead.name}" using this lead's name, email, and phone, and marks the lead "Converted". You'll be taken to the new customer record.`
+            : undefined
+        }
+        confirmLabel="Convert"
+        loading={convertStatus === "loading"}
+        error={convertError}
       />
     </>
   );

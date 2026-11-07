@@ -1,20 +1,24 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { LayoutGrid, Plus, Table as TableIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/domain/empty-state";
 import { ErrorState } from "@/components/domain/error-state";
+import { ConfirmationDialog } from "@/components/domain/confirmation-dialog";
 import { LoadingSkeleton } from "@/components/domain/loading-skeleton";
 import { Pagination } from "@/components/domain/pagination";
 import { PermissionGuard } from "@/components/shell/permission-guard";
-import { useLeads, useTransitionLead } from "@/hooks/use-leads";
+import { useSession } from "@/components/providers/auth-provider";
+import { useLeads, useTransitionLead, useConvertLeadToCustomer } from "@/hooks/use-leads";
 import { LeadFilters } from "@/components/leads/lead-filters";
 import { LeadTable } from "@/components/leads/lead-table";
 import { LeadKanban } from "@/components/leads/lead-kanban";
 import { LeadForm } from "@/components/leads/lead-form";
 import { LeadDetailDrawer } from "@/components/leads/lead-detail-drawer";
+import { ADMIN_ROUTES } from "@/lib/constants/routes";
 import type { Lead, LeadStatus } from "@/types/domain/lead";
 import type { LeadListParams } from "@/lib/api/adapters/leads-adapter";
 
@@ -53,11 +57,15 @@ function LeadsPageContent() {
   const [formState, setFormState] = useState<{ mode: "create" | "edit"; lead?: Lead } | null>(null);
   const [detailLeadId, setDetailLeadId] = useState<string | null>(null);
   const [busyLeadId, setBusyLeadId] = useState<string | null>(null);
+  const [convertingLead, setConvertingLead] = useState<Lead | null>(null);
+  const router = useRouter();
+  const { session } = useSession();
 
   const listParams: LeadListParams =
     view === "table" ? filters : { ...filters, page: 1, pageSize: KANBAN_PAGE_SIZE };
   const { status, error, result, refetch } = useLeads(listParams);
   const { submit: transition, error: transitionError } = useTransitionLead();
+  const { submit: convertToCustomer, status: convertStatus, error: convertError } = useConvertLeadToCustomer();
 
   const handleSortChange = (key: string) => {
     setFilters((prev) => ({
@@ -82,6 +90,19 @@ function LeadsPageContent() {
     const result = await transition(lead.id, next);
     setBusyLeadId(null);
     if (result) refetch();
+  };
+
+  // See `useConvertLeadToCustomer` (`claude/REFERENCE_SITE_ADMIN_AUDIT.md`
+  // gap #6) — on success, go straight to the new Customer record rather
+  // than just refetching the leads list, since that's the thing the admin
+  // actually wants to look at next.
+  const handleConfirmConvert = async () => {
+    if (!convertingLead || !session) return;
+    const customer = await convertToCustomer(convertingLead, { id: session.user.id, name: session.user.name });
+    if (customer) {
+      setConvertingLead(null);
+      router.push(`${ADMIN_ROUTES.customers}/${customer.id}`);
+    }
   };
 
   return (
@@ -153,6 +174,7 @@ function LeadsPageContent() {
               onSortChange={handleSortChange}
               onView={(lead) => setDetailLeadId(lead.id)}
               onEdit={(lead) => setFormState({ mode: "edit", lead })}
+              onConvert={(lead) => setConvertingLead(lead)}
             />
             <Pagination
               page={result.page}
@@ -212,6 +234,21 @@ function LeadsPageContent() {
           />
         )}
       </Dialog>
+
+      <ConfirmationDialog
+        open={!!convertingLead}
+        onClose={() => setConvertingLead(null)}
+        onConfirm={handleConfirmConvert}
+        title="Convert this lead to a Customer?"
+        description={
+          convertingLead
+            ? `Creates a new Customer record for "${convertingLead.name}" using this lead's name, email, and phone, and marks the lead "Converted". You'll be taken to the new customer record.`
+            : undefined
+        }
+        confirmLabel="Convert"
+        loading={convertStatus === "loading"}
+        error={convertError}
+      />
     </>
   );
 }
