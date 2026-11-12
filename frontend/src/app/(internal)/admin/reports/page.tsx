@@ -1,12 +1,14 @@
 "use client";
 
 import { useMemo } from "react";
-import { FolderKanban, Percent, PiggyBank, Wallet } from "lucide-react";
+import { FolderKanban, Percent, PiggyBank, Wallet, BarChart3 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { MetricCard } from "@/components/domain/metric-card";
 import { ErrorState } from "@/components/domain/error-state";
+import { EmptyState } from "@/components/domain/empty-state";
 import { LoadingSkeleton } from "@/components/domain/loading-skeleton";
 import { PermissionGuard } from "@/components/shell/permission-guard";
+import { ADMIN_REPORTS_ENABLED } from "@/lib/constants/feature-flags";
 import { useProjects } from "@/hooks/use-projects";
 import { useContracts } from "@/hooks/use-contracts";
 import { useCustomerReceipts } from "@/hooks/use-payments";
@@ -43,6 +45,21 @@ const CONTRACTS_PAGE_SIZE = 200;
  *     logic `/admin/staff`'s cards already show per staff member.
  */
 export default function AdminReportsPage() {
+  // Disabled 2026-11-12 — not part of the owner writeup, see
+  // feature-flags.ts and docs/OPEN_QUESTIONS.md #92. Nothing below this
+  // flag check was touched; flip ADMIN_REPORTS_ENABLED to restore it.
+  if (!ADMIN_REPORTS_ENABLED) {
+    return (
+      <div className="p-6 md:p-8">
+        <EmptyState
+          icon={BarChart3}
+          title="Reports & Analytics is currently unavailable"
+          description="This module has been temporarily disabled by the admin team."
+        />
+      </div>
+    );
+  }
+
   return (
     <PermissionGuard
       permission="reports:read"

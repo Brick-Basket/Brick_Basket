@@ -12,6 +12,8 @@ import { NOTIFICATION_SEVERITY_TONE } from "@/components/notifications/notificat
 import { ROLE_LABELS } from "@/lib/permissions/role-labels";
 import { formatDateTime } from "@/lib/utils/format";
 import type { BroadcastAudience } from "@/types/domain/broadcast";
+import { Megaphone } from "lucide-react";
+import { ADMIN_NOTIFICATIONS_BROADCAST_ENABLED } from "@/lib/constants/feature-flags";
 
 const SEVERITY_LABELS: Record<string, string> = { info: "Info", success: "Success", warning: "Warning", urgent: "Alert" };
 
@@ -32,6 +34,23 @@ function audienceLabel(audience: BroadcastAudience): string {
  * `"broadcast"` category — see `NotificationsAdapter`'s header comment.
  */
 export default function AdminNotificationsPage() {
+  // Disabled 2026-11-12 — not part of the owner writeup, see
+  // feature-flags.ts and docs/OPEN_QUESTIONS.md #92. Nothing below this
+  // flag check was touched; flip ADMIN_NOTIFICATIONS_BROADCAST_ENABLED to
+  // restore it (also re-enables the broadcast fold-in in
+  // notifications-adapter.ts, and the nav item in nav-config.ts).
+  if (!ADMIN_NOTIFICATIONS_BROADCAST_ENABLED) {
+    return (
+      <div className="p-6 md:p-8">
+        <EmptyState
+          icon={Megaphone}
+          title="Notifications is currently unavailable"
+          description="This module has been temporarily disabled by the admin team."
+        />
+      </div>
+    );
+  }
+
   return (
     <PermissionGuard
       permission="notifications:broadcast"

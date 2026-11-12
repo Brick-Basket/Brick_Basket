@@ -19,6 +19,7 @@ import { getExecutedQuantity, getPercentComplete, getProgressState, getDelayDays
 import { LEAD_SOURCE_CONFIG } from "@/components/leads/lead-source-config";
 import { ADMIN_ROUTES, PORTAL_ROUTES } from "@/lib/constants/routes";
 import { formatINR, formatDate } from "@/lib/utils/format";
+import { ADMIN_NOTIFICATIONS_BROADCAST_ENABLED } from "@/lib/constants/feature-flags";
 
 /**
  * Adapter boundary for cross-module Notifications (Part 19). There is
@@ -121,17 +122,25 @@ class MockNotificationsAdapter implements NotificationsAdapter {
     // Admin-composed broadcast notifications (claude/REFERENCE_SITE_ADMIN_AUDIT.md
     // gap #3/#6) — the one genuinely persisted record this adapter folds
     // in rather than computes; see BroadcastNotification's header comment.
-    const broadcasts = await broadcastAdapter.list();
-    for (const b of broadcasts) {
-      if (!broadcastTargetsUser(b.audience, user, isCustomer)) continue;
-      notifications.push({
-        id: `broadcast:${b.id}`,
-        category: "broadcast",
-        severity: b.severity,
-        message: `${b.title} — ${truncate(b.message, 80)}`,
-        createdAt: b.createdAt,
-        href: isCustomer ? PORTAL_ROUTES.notifications : ADMIN_ROUTES.notifications,
-      });
+    // Disabled 2026-11-12 — not part of the owner writeup, see
+    // feature-flags.ts and docs/OPEN_QUESTIONS.md #92. This restores the
+    // Topbar bell, /dashboard, /dashboard/notifications, and /admin's own
+    // "Needs your attention" section to their pre-broadcast, writeup-era
+    // behavior while the flag is false. Flip ADMIN_NOTIFICATIONS_BROADCAST_ENABLED
+    // to restore the fold-in — nothing else in this block needs to change.
+    if (ADMIN_NOTIFICATIONS_BROADCAST_ENABLED) {
+      const broadcasts = await broadcastAdapter.list();
+      for (const b of broadcasts) {
+        if (!broadcastTargetsUser(b.audience, user, isCustomer)) continue;
+        notifications.push({
+          id: `broadcast:${b.id}`,
+          category: "broadcast",
+          severity: b.severity,
+          message: `${b.title} — ${truncate(b.message, 80)}`,
+          createdAt: b.createdAt,
+          href: isCustomer ? PORTAL_ROUTES.notifications : ADMIN_ROUTES.notifications,
+        });
+      }
     }
 
     if (isCustomer) {

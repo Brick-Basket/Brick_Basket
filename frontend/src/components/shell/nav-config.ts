@@ -32,6 +32,11 @@ import {
 } from "lucide-react";
 import { ADMIN_ROUTES, PORTAL_ROUTES } from "@/lib/constants/routes";
 import type { PermissionKey } from "@/lib/permissions/permissions";
+import {
+  ADMIN_REPORTS_ENABLED,
+  ADMIN_NOTIFICATIONS_BROADCAST_ENABLED,
+  ADMIN_SETTINGS_ENABLED,
+} from "@/lib/constants/feature-flags";
 
 export interface NavItem {
   label: string;
@@ -124,7 +129,10 @@ export const ADMIN_NAV: NavGroup[] = [
       { label: "Daily Progress (DPR)", href: ADMIN_ROUTES.dpr, icon: NotebookPen, permission: "dpr:read" },
       { label: "Site Updates", href: ADMIN_ROUTES.siteUpdates, icon: Camera, permission: "site_updates:read" },
       { label: "Staff", href: ADMIN_ROUTES.staff, icon: UserCog, permission: "staff:read" },
-      { label: "Reports & Analytics", href: ADMIN_ROUTES.reports, icon: BarChart3, permission: "reports:read" },
+      // Disabled 2026-11-12 — not part of the owner writeup, see feature-flags.ts and docs/OPEN_QUESTIONS.md #92.
+      ...(ADMIN_REPORTS_ENABLED
+        ? [{ label: "Reports & Analytics", href: ADMIN_ROUTES.reports, icon: BarChart3, permission: "reports:read" as PermissionKey }]
+        : []),
     ],
   },
   {
@@ -149,8 +157,13 @@ export const ADMIN_NAV: NavGroup[] = [
         icon: Settings2,
         permission: "pricing_content:view",
       },
-      { label: "Notifications", href: ADMIN_ROUTES.notifications, icon: Megaphone, permission: "notifications:broadcast" },
-      { label: "Settings", href: ADMIN_ROUTES.settings, icon: Settings },
+      // Both disabled 2026-11-12 — not part of the owner writeup, see
+      // feature-flags.ts and docs/OPEN_QUESTIONS.md #92. Settings has no
+      // page behind it either way (see that flag's own comment).
+      ...(ADMIN_NOTIFICATIONS_BROADCAST_ENABLED
+        ? [{ label: "Notifications", href: ADMIN_ROUTES.notifications, icon: Megaphone, permission: "notifications:broadcast" as PermissionKey }]
+        : []),
+      ...(ADMIN_SETTINGS_ENABLED ? [{ label: "Settings", href: ADMIN_ROUTES.settings, icon: Settings }] : []),
     ],
   },
 ];
