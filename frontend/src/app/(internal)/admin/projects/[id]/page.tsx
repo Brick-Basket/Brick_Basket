@@ -1,5 +1,6 @@
 "use client";
 
+import { CustomerLink } from "@/components/customers/customer-link";
 import { useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
@@ -227,7 +228,9 @@ function ProjectDetailContent({ projectId, onBack }: { projectId: string; onBack
             <p className="font-heading text-base font-semibold text-ink">Client Details</p>
             {customer ? (
               <div className="flex flex-col gap-1 text-sm text-ink-muted">
-                <p className="text-ink">{customer.name}</p>
+                <p className="text-ink">
+                  <CustomerLink customerId={customer.id} name={customer.name} />
+                </p>
                 <p>{customer.phone}</p>
                 <p>{customer.email}</p>
               </div>

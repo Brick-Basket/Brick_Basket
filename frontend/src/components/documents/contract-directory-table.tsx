@@ -1,5 +1,6 @@
 "use client";
 
+import { CustomerLink } from "@/components/customers/customer-link";
 import { FileText } from "lucide-react";
 import { DataTable, type DataTableColumn } from "@/components/domain/data-table";
 import { Badge } from "@/components/ui/badge";
@@ -52,7 +53,10 @@ export function ContractDirectoryTable({
       key: "customer",
       header: "Customer",
       hideOnMobile: true,
-      render: (c) => customersById.get(c.customerId)?.name ?? "—",
+      render: (c) => {
+        const name = customersById.get(c.customerId)?.name;
+        return name ? <CustomerLink customerId={c.customerId} name={name} /> : "—";
+      },
     },
     {
       key: "contractCategory",

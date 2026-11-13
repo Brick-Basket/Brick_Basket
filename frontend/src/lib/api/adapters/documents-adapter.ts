@@ -45,6 +45,8 @@ export interface DocumentListParams {
   contractId?: string;
   /** Scopes to documents filed against any contract of this project — resolved through `Contract.projectId` (a document carries no project of its own). */
   projectId?: string;
+  /** Scopes to documents filed against any contract of this customer — resolved through `Contract.customerId`. */
+  customerId?: string;
   /** Filters to documents whose contract is in this city — owner correction #5. */
   city?: string;
   /** Filters to documents whose contract has this contract-level category ("type of package") — owner correction #5. */
@@ -99,6 +101,11 @@ class MockDocumentsAdapter implements DocumentsAdapter {
       // and the contract owns the project link (owner corrections #2/#3/#6).
       const { items: projectContracts } = await contractsAdapter.list({ projectId: params.projectId, pageSize: 1000 });
       const contractIds = new Set(projectContracts.map((c) => c.id));
+      items = items.filter((d) => contractIds.has(d.contractId));
+    }
+    if (params.customerId) {
+      const { items: customerContracts } = await contractsAdapter.list({ customerId: params.customerId, pageSize: 1000 });
+      const contractIds = new Set(customerContracts.map((c) => c.id));
       items = items.filter((d) => contractIds.has(d.contractId));
     }
     if (params.category) items = items.filter((d) => d.category === params.category);

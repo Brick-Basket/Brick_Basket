@@ -1,5 +1,6 @@
 "use client";
 
+import { CustomerLink } from "@/components/customers/customer-link";
 import { DataTable, type DataTableColumn } from "@/components/domain/data-table";
 import { Badge } from "@/components/ui/badge";
 import { PAYMENT_MODE_CONFIG } from "@/components/payments/payment-config";
@@ -41,10 +42,11 @@ export function PaymentTable({
     {
       key: "party",
       header: "Party",
-      render: (p) =>
-        p.direction === "payment"
-          ? allVendors.find((v) => v.id === p.vendorId)?.tradeName ?? "—"
-          : allCustomers.find((c) => c.id === p.customerId)?.name ?? "—",
+      render: (p) => {
+        if (p.direction === "payment") return allVendors.find((v) => v.id === p.vendorId)?.tradeName ?? "—";
+        const customerName = allCustomers.find((c) => c.id === p.customerId)?.name;
+        return customerName ? <CustomerLink customerId={p.customerId} name={customerName} /> : "—";
+      },
     },
     {
       key: "project",

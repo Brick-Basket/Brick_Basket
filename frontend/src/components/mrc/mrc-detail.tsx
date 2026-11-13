@@ -1,5 +1,6 @@
 "use client";
 
+import { CustomerLink } from "@/components/customers/customer-link";
 import { useState } from "react";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -126,7 +127,11 @@ export function MRCDetail({
         <div>
           <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">{mrc.mrcNumber}</p>
           <h2 className="font-heading text-xl font-semibold text-ink">Material Receipt Certificate</h2>
-          {customer && <p className="text-sm text-ink-muted">{customer.name}</p>}
+          {customer && (
+            <p className="text-sm text-ink-muted">
+              <CustomerLink customerId={customer.id} name={customer.name} />
+            </p>
+          )}
           {project && <p className="text-sm text-ink-muted">{project.name}</p>}
         </div>
         <StatusBadge status={mrc.status} config={MRC_STATUS_CONFIG} />

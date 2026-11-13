@@ -1,5 +1,6 @@
 "use client";
 
+import { CustomerLink } from "@/components/customers/customer-link";
 import { DataTable, type DataTableColumn } from "@/components/domain/data-table";
 import { StatusBadge } from "@/components/domain/status-badge";
 import { formatDate } from "@/lib/utils/format";
@@ -33,7 +34,10 @@ export function MRCTable({
     {
       key: "customer",
       header: "Customer",
-      render: (m) => customersById.get(m.customerId)?.name ?? "—",
+      render: (m) => {
+        const name = customersById.get(m.customerId)?.name;
+        return name ? <CustomerLink customerId={m.customerId} name={name} /> : "—";
+      },
     },
     {
       key: "project",

@@ -1,5 +1,6 @@
 "use client";
 
+import { CustomerLink } from "@/components/customers/customer-link";
 import { DataTable, type DataTableColumn } from "@/components/domain/data-table";
 import { Badge } from "@/components/ui/badge";
 import { GSTR_TYPE_CONFIG } from "@/components/finance/gstr-config";
@@ -75,7 +76,15 @@ export function GSTRTable({
       key: "party",
       header: "Party",
       hideOnMobile: true,
-      render: (r) => partyLabel(r, allVendors, allCustomers),
+      render: (r) => {
+        const label = partyLabel(r, allVendors, allCustomers);
+        // Sales records tied to a real customer link through to that Customer record.
+        return r.type !== "purchase" && r.customerId && label !== "—" ? (
+          <CustomerLink customerId={r.customerId} name={label} />
+        ) : (
+          label
+        );
+      },
     },
     {
       key: "project",

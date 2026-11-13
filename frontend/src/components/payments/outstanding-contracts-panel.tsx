@@ -1,5 +1,6 @@
 "use client";
 
+import { CustomerLink } from "@/components/customers/customer-link";
 import { AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatINR, formatDate } from "@/lib/utils/format";
@@ -52,7 +53,7 @@ export function OutstandingContractsPanel({
               <div>
                 <p className="text-sm font-medium text-ink">{item.contractNumber}</p>
                 <p className="text-xs text-ink-muted">
-                  {customer?.name ?? "Unknown customer"} · {project?.name ?? "No project"} ·{" "}
+                  {customer ? <CustomerLink customerId={customer.id} name={customer.name} /> : "Unknown customer"} · {project?.name ?? "No project"} ·{" "}
                   {item.totalReceived > 0 ? `${formatINR(item.totalReceived)} received, last ${formatDate(item.lastReceivedAt)}` : "Nothing received yet"}
                 </p>
               </div>

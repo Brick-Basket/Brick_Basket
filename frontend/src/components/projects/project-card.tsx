@@ -1,5 +1,6 @@
 "use client";
 
+import { CustomerLink } from "@/components/customers/customer-link";
 import Link from "next/link";
 import { MapPin, User, Wallet } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -48,7 +49,7 @@ export function ProjectCard({
       <div className="flex flex-col gap-1.5 text-sm text-ink-muted">
         <p className="flex items-center gap-1.5">
           <User className="h-3.5 w-3.5 shrink-0" aria-hidden />
-          {customer ? customer.name : "No customer yet"}
+          {customer ? <CustomerLink customerId={customer.id} name={customer.name} /> : "No customer yet"}
         </p>
         <p className="flex items-center gap-1.5">
           <Wallet className="h-3.5 w-3.5 shrink-0" aria-hidden />

@@ -1,5 +1,6 @@
 "use client";
 
+import { CustomerLink } from "@/components/customers/customer-link";
 import { AlertTriangle, PiggyBank, Wallet } from "lucide-react";
 import { MetricCard } from "@/components/domain/metric-card";
 import { StatusBadge } from "@/components/domain/status-badge";
@@ -76,7 +77,15 @@ export function CustomerPaymentsPortfolio({ contracts, payments }: { contracts: 
                 <div className="min-w-[160px]">
                   <p className="text-sm font-medium text-ink">{s.projectName}</p>
                   <p className="text-xs text-ink-muted">
-                    {customer ? customer.name : s.customerId ? "Unknown customer" : s.projectId ? "Unassigned" : "Multiple customers"}
+                    {customer ? (
+                      <CustomerLink customerId={customer.id} name={customer.name} />
+                    ) : s.customerId ? (
+                      "Unknown customer"
+                    ) : s.projectId ? (
+                      "Unassigned"
+                    ) : (
+                      "Multiple customers"
+                    )}
                   </p>
                 </div>
                 <div className="flex min-w-[140px] flex-1 flex-col gap-1">

@@ -1,5 +1,20 @@
 # Changelog
 
+## Customer Module wired to every module that references a customer; open-question backlog items closed
+
+Owner asked for everything to be connected to the Customer module and checked for interconnection, then for the fixable items from the open-questions PDF to be fixed. Verified live (Admin and the Customer portal) and with a clean full `tsc --noEmit --skipLibCheck`.
+
+- **New `src/components/customers/customer-link.tsx`** — a customer name rendered as a link to `/admin/customers/[id]`, shown only to viewers with `customers:read` (customers in the portal get plain text, so no admin links leak). Wired into Payments/Receipts, the Receipts-tab Portfolio and Outstanding panels, GSTR sales rows, MRC list and detail, the Documents contract directory, Project cards and the Project detail "Client Details".
+- **Customer detail page** now also shows the **Originating Lead** (source, city, received date, current status, link to Leads), **Contracts & Billing** (per-contract value/received/status plus an accepted-contracts roll-up of value, received, outstanding, and an "outstanding" badge), **Material Receipt Certificates** and **Documents** filed against the customer's contracts.
+- **`DocumentsAdapter.list`** gained a `customerId` filter (resolved through `Contract.customerId`).
+- **Seed data**: contracts `contract_9`/`10`/`11` for Riverside Apartments, Heritage Resort and Gorakhpur Business Park (each had a project and customer but no contract); receipts `pay_5`–`pay_11` against contract_7/8/9/10; Harish Chandran's declined contract no longer points at Rohit Malhotra's project. All `customerId` values in the seed set were checked and resolve to real customers.
+- **Server-shaped Customers list** (OQ #80): `CustomersAdapter.listPaged` + `useCustomersPage`; `/admin/customers` no longer filters in memory.
+- **`Document.projectId` removed** (OQ #74): the project is always read through the contract.
+- **Session-expiry warning + toast system** (OQ #18, #41a): dependency-free `ToastProvider`/`useToast`; `SessionExpiryWarning` shows a persistent toast 5 minutes before expiry with "Stay signed in" (`AuthAdapter.extendSession`).
+- **Found already resolved** (stale log rows): #44 (Project adapter exists) and #83 (duplicate component gone).
+- **Deliberately not done**: #82 cost-weighted progress — needs a per-activity cost/BOQ link that does not exist and would move every project's %.
+- **Docs**: this entry; `docs/OPEN_QUESTIONS.md` rows #18, #41, #44, #74, #80, #82, #83 updated and #94 added.
+
 ## Modern Residence end-to-end interconnection audit (Leads → Dashboard) — seed-data and UI gaps fixed
 
 Owner asked for the Modern Residence project to be walked live from Leads through to the last Dashboard section and for every gap in how modules connect to be listed and fixed. Everything below was found by driving the running app (Admin — Aditi Sharma) and fixed at the source.
