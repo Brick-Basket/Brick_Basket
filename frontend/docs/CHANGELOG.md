@@ -1,5 +1,14 @@
 # Changelog
 
+## Replaced five public-site images with the owner-supplied renders (cropped to 4:3)
+
+Owner supplied better renders for the Home page's "Why Choose BrickBasket?" image and the Featured Projects cards, and asked for slight cropping where needed.
+
+- **Replaced**: `public/images/why-us-construction.jpg` (BrickBasket construction-at-sunset render), and `public/images/projects/` `commercial-complex.jpg`, `luxury-villa.jpg`, `modern-residence.jpg`, `premium-interiors.jpg`.
+- **Cropping**: the Luxury Villa, Modern Residence and Premium Interiors files were delivered as rounded "card" screenshots (cream margin, rounded corners, and for two of them the title/city/tag text baked in). Each was cropped to just the photo, inset past the rounded corners, then trimmed to 4:3 (the site's card/frame ratio) so nothing important is cut by `object-cover`. Commercial Complex and the Why Choose render were clean 3:2 files, trimmed to 4:3 keeping the BrickBasket sign / crane and banner in frame. All saved as 90-quality progressive JPEGs.
+- **Not changed**: `hero-building.jpg` and `about-interior.jpg` (no replacement supplied) — `docs/OPEN_QUESTIONS.md` #66 updated.
+- Verified live on the Home page: all four project cards and the Why Choose image load the new files at 4:3.
+
 ## Customer Module wired to every module that references a customer; open-question backlog items closed
 
 Owner asked for everything to be connected to the Customer module and checked for interconnection, then for the fixable items from the open-questions PDF to be fixed. Verified live (Admin and the Customer portal) and with a clean full `tsc --noEmit --skipLibCheck`.
