@@ -10,7 +10,9 @@ import { mockCustomers } from "@/data/mock/customers";
  * directly.
  *
  * Backend contract — see docs/API_CONTRACTS.md:
- *   GET    /api/customers          — list
+ *   GET    /api/customers          — list (unparameterised, for pickers)
+ *   GET    /api/customers?search=&source=&sortBy=&sortDir=&page=&pageSize=
+ *                                  — server-shaped page for `/admin/customers` (see `listPaged`)
  *   GET    /api/customers/:id      — detail
  *   POST   /api/customers          — create (customers:write)
  *   PATCH  /api/customers/:id      — edit (customers:write)
@@ -20,8 +22,32 @@ export interface CustomerActor {
   name: string;
 }
 
+/**
+ * Server-shaped query for the `/admin/customers` list page — mirrors
+ * `VendorListParams`. `list()` below stays unparameterised on purpose: it
+ * backs ~17 pickers/lookups (contract form, MRC form, GSTR, payments…) that
+ * need the whole set to resolve ids to names, not a page of it.
+ */
+export interface CustomerListParams {
+  search?: string;
+  /** "lead" = has a `leadId` (converted from a Lead); "direct" = no `leadId`. */
+  source?: "lead" | "direct";
+  sortBy?: "name" | "email" | "phone" | "createdAt";
+  sortDir?: "asc" | "desc";
+  page?: number;
+  pageSize?: number;
+}
+
+export interface CustomerListResult {
+  items: Customer[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
 export interface CustomersAdapter {
   list(): Promise<Customer[]>;
+  listPaged(params?: CustomerListParams): Promise<CustomerListResult>;
   get(id: string): Promise<Customer | null>;
   create(input: CreateCustomerInput, actor: CustomerActor): Promise<Customer>;
   update(id: string, patch: UpdateCustomerInput, actor: CustomerActor): Promise<Customer>;
@@ -33,6 +59,32 @@ class MockCustomersAdapter implements CustomersAdapter {
   async list(): Promise<Customer[]> {
     await delay(200);
     return [...this.customers];
+  }
+
+  async listPaged(params: CustomerListParams = {}): Promise<CustomerListResult> {
+    await delay(200);
+    const { search, source, sortBy = "createdAt", sortDir = "desc", page = 1, pageSize = 10 } = params;
+    let items = [...this.customers];
+
+    if (source === "lead") items = items.filter((c) => !!c.leadId);
+    if (source === "direct") items = items.filter((c) => !c.leadId);
+    if (search) {
+      const q = search.trim().toLowerCase();
+      items = items.filter(
+        (c) => c.name.toLowerCase().includes(q) || c.email.toLowerCase().includes(q) || c.phone.toLowerCase().includes(q),
+      );
+    }
+
+    items.sort((a, b) => {
+      const av = a[sortBy] ?? "";
+      const bv = b[sortBy] ?? "";
+      const cmp = av < bv ? -1 : av > bv ? 1 : 0;
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+
+    const total = items.length;
+    const start = (page - 1) * pageSize;
+    return { items: items.slice(start, start + pageSize), total, page, pageSize };
   }
 
   async get(id: string): Promise<Customer | null> {

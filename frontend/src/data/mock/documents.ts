@@ -10,9 +10,9 @@ import type { Document } from "@/types/domain/document";
  * category, mixed customer visibility, and one multi-version document.
  *
  * `contractId` added on every record (owner correction — documents are now
- * scoped by contract, not project). `projectId` is kept as the denormalized
- * copy of that contract's own `projectId` — see `Document`'s header
- * comment. Luxury Villa's three contracts (`contract_1`/`2`/`3`) all route
+ * scoped by contract, not project). A document carries no `projectId` — the
+ * project is read through the contract's own `projectId` — see `Document`'s
+ * header comment. Luxury Villa's three contracts (`contract_1`/`2`/`3`) all route
  * their documents to `contract_1`, the main design-build construction
  * contract, since none of these six documents are specific to the
  * Interior Fit-Out or Landscaping contracts — a FRONTEND IMPLEMENTATION
@@ -24,7 +24,6 @@ export const mockDocuments: Document[] = [
     title: "Luxury Villa — Finalized Structural Drawing",
     category: "finalized_drawing",
     contractId: "contract_1",
-    projectId: "proj_luxury_villa",
     fileName: "villa-structural-final-v2.pdf",
     fileType: "application/pdf",
     fileSizeBytes: 4_200_000,
@@ -40,7 +39,6 @@ export const mockDocuments: Document[] = [
     title: "Luxury Villa — Ground Floor 2D Layout",
     category: "layout_2d",
     contractId: "contract_1",
-    projectId: "proj_luxury_villa",
     fileName: "villa-ground-floor-2d.pdf",
     fileType: "application/pdf",
     fileSizeBytes: 1_800_000,
@@ -56,7 +54,6 @@ export const mockDocuments: Document[] = [
     title: "Luxury Villa — Exterior 3D Render",
     category: "layout_3d",
     contractId: "contract_1",
-    projectId: "proj_luxury_villa",
     fileName: "villa-exterior-3d.png",
     fileType: "image/png",
     fileSizeBytes: 6_500_000,
@@ -72,7 +69,6 @@ export const mockDocuments: Document[] = [
     title: "Luxury Villa — TMT Steel Test Certificate",
     category: "material_test_certificate",
     contractId: "contract_1",
-    projectId: "proj_luxury_villa",
     fileName: "tmt-steel-test-cert.pdf",
     fileType: "application/pdf",
     fileSizeBytes: 950_000,
@@ -88,7 +84,6 @@ export const mockDocuments: Document[] = [
     title: "Luxury Villa — Sanitary Fixtures Warranty Invoice",
     category: "warranty_tax_invoice",
     contractId: "contract_1",
-    projectId: "proj_luxury_villa",
     fileName: "sanitary-fixtures-warranty-invoice.pdf",
     fileType: "application/pdf",
     fileSizeBytes: 620_000,
@@ -106,7 +101,6 @@ export const mockDocuments: Document[] = [
     title: "Luxury Villa — Solar Water Heater Warranty Certificate",
     category: "warranted_goods_certificate",
     contractId: "contract_1",
-    projectId: "proj_luxury_villa",
     fileName: "solar-water-heater-warranty-cert.pdf",
     fileType: "application/pdf",
     fileSizeBytes: 480_000,
@@ -124,7 +118,6 @@ export const mockDocuments: Document[] = [
     title: "Commercial Complex — Finalized Civil Drawing",
     category: "finalized_drawing",
     contractId: "contract_7",
-    projectId: "proj_commercial_complex",
     fileName: "commercial-civil-final.pdf",
     fileType: "application/pdf",
     fileSizeBytes: 5_100_000,
@@ -140,7 +133,6 @@ export const mockDocuments: Document[] = [
     title: "Commercial Complex — Electrical Cable Test Certificate",
     category: "material_test_certificate",
     contractId: "contract_7",
-    projectId: "proj_commercial_complex",
     fileName: "electrical-cable-test-cert.pdf",
     fileType: "application/pdf",
     fileSizeBytes: 720_000,
@@ -156,7 +148,6 @@ export const mockDocuments: Document[] = [
     title: "Modern Residence — 3D Interior Walkthrough Render",
     category: "layout_3d",
     contractId: "contract_8",
-    projectId: "proj_modern_residence",
     fileName: "modern-residence-interior-3d.png",
     fileType: "image/png",
     fileSizeBytes: 7_200_000,
@@ -172,7 +163,6 @@ export const mockDocuments: Document[] = [
     title: "Modern Residence — Fixtures Warranty Invoice",
     category: "warranty_tax_invoice",
     contractId: "contract_8",
-    projectId: "proj_modern_residence",
     fileName: "modern-residence-fixtures-warranty.pdf",
     fileType: "application/pdf",
     fileSizeBytes: 540_000,

@@ -83,7 +83,6 @@ export function DocumentUploadForm({
         title: values.title,
         category: values.category,
         contractId: contract.id,
-        projectId: contract.projectId,
         fileName: file?.name ?? `${values.title.replace(/\s+/g, "-").toLowerCase()}.pdf`,
         fileType: file?.type || "application/pdf",
         fileSizeBytes: file?.size ?? 0,

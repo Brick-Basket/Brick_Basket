@@ -14,6 +14,7 @@ import { mockDocumentVersions } from "@/data/mock/document-versions";
 // do this server-side (a SQL join, or by denormalizing city/category onto
 // the document row at upload time). See docs/OPEN_QUESTIONS.md.
 import { mockContracts } from "@/data/mock/contracts";
+import { contractsAdapter } from "@/lib/api/adapters/contracts-adapter";
 
 /**
  * Adapter boundary for the Document module. Components/hooks depend on
@@ -42,6 +43,7 @@ export interface DocumentListParams {
   category?: DocumentCategory;
   /** Scopes to one contract — the admin "documents for this contract" view always sets this. */
   contractId?: string;
+  /** Scopes to documents filed against any contract of this project — resolved through `Contract.projectId` (a document carries no project of its own). */
   projectId?: string;
   /** Filters to documents whose contract is in this city — owner correction #5. */
   city?: string;
@@ -92,7 +94,13 @@ class MockDocumentsAdapter implements DocumentsAdapter {
     let items = [...this.documents];
 
     if (params.contractId) items = items.filter((d) => d.contractId === params.contractId);
-    if (params.projectId) items = items.filter((d) => d.projectId === params.projectId);
+    if (params.projectId) {
+      // A document has no project of its own — it is filed against a contract,
+      // and the contract owns the project link (owner corrections #2/#3/#6).
+      const { items: projectContracts } = await contractsAdapter.list({ projectId: params.projectId, pageSize: 1000 });
+      const contractIds = new Set(projectContracts.map((c) => c.id));
+      items = items.filter((d) => contractIds.has(d.contractId));
+    }
     if (params.category) items = items.filter((d) => d.category === params.category);
     if (params.city) {
       items = items.filter((d) => mockContracts.find((c) => c.id === d.contractId)?.city === params.city);
@@ -136,7 +144,6 @@ class MockDocumentsAdapter implements DocumentsAdapter {
       title: input.title,
       category: input.category,
       contractId: input.contractId,
-      projectId: input.projectId,
       fileName: input.fileName,
       fileType: input.fileType,
       fileSizeBytes: input.fileSizeBytes,

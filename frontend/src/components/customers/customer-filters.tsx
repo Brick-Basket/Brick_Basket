@@ -6,17 +6,14 @@ import { FilterBar } from "@/components/domain/filter-bar";
 
 export interface CustomerFiltersValue {
   search?: string;
-  /** "all" | "lead" (has a `leadId`) | "direct" (no `leadId`) — client-side only, see customer-table.tsx's `source` column. */
+  /** "lead" (has a `leadId`) | "direct" (no `leadId`) | undefined = all sources. Resolved by `CustomersAdapter.listPaged`. */
   source?: "lead" | "direct";
 }
 
 /**
- * Client-side filter bar — unlike `VendorFilters`, these don't round-trip to
- * `CustomersAdapter.list()` (it takes no params; see its doc comment in
- * `customers-adapter.ts`). The `/admin/customers` list page filters the
- * already-fetched customer list in memory. Fine at today's data volume —
- * flagged in docs/OPEN_QUESTIONS.md as a follow-up if/when a real backend
- * paginates this list server-side.
+ * Filter bar for `/admin/customers`. Like `VendorFilters`, these values are
+ * sent to the adapter (`CustomersAdapter.listPaged`) — the list page does no
+ * in-memory filtering of its own.
  */
 export function CustomerFilters({ value, onChange }: { value: CustomerFiltersValue; onChange: (next: CustomerFiltersValue) => void }) {
   return (

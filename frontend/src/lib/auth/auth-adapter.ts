@@ -66,6 +66,20 @@ class MockAuthAdapter implements AuthAdapter {
     }
   }
 
+  async extendSession(): Promise<Session> {
+    await delay(200);
+    const current = this.getSession();
+    if (!current) {
+      throw new Error("Your session has already expired. Please sign in again.");
+    }
+    const extended: Session = {
+      ...current,
+      expiresAt: new Date(Date.now() + SESSION_TTL_MS).toISOString(),
+    };
+    this.persist(extended);
+    return extended;
+  }
+
   getSession(): Session | null {
     if (typeof window === "undefined") return null;
     const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
