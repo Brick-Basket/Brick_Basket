@@ -1,5 +1,13 @@
 # Changelog
 
+## Cost Estimator "Print Estimate" now prints only the estimate summary (1 page, not 17)
+
+Owner report: the browser print dialog opened from the Home page Cost Estimator showed "Total: 17 pages" — the estimate summary was correct on page 1, but the rest of the one-page Home site still occupied pages after it.
+
+- **Cause**: the scoped-print CSS in `src/app/globals.css` hid everything else with `visibility: hidden`, which keeps the hidden elements' layout space, so the full-height page still paginated into ~17 sheets.
+- **Fix**: while `body.print-scope-active` is set, every element that is neither the scoped summary, inside it, nor an ancestor of it is now `display: none`; the ancestors are flattened (static, auto height, no margin/padding/overflow) and the summary is `position: static`, so it flows at the top of page 1. Screen rendering and ordinary Ctrl+P elsewhere are unchanged.
+- Verified live with print-media emulation: document height 10169px → 720px, PDF page count 12 → 1.
+
 ## Replaced five public-site images with the owner-supplied renders (cropped to 4:3)
 
 Owner supplied better renders for the Home page's "Why Choose BrickBasket?" image and the Featured Projects cards, and asked for slight cropping where needed.

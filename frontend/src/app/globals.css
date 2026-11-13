@@ -173,18 +173,45 @@ body {
  * only the button-triggered print of the estimate is scoped this way.
  */
 @media print {
-  body.print-scope-active * {
-    visibility: hidden;
+  /*
+   * Collapse (display:none) — not just visibility:hidden — everything that
+   * is neither the scoped element, inside it, nor an ancestor of it.
+   * `visibility:hidden` keeps the hidden boxes' layout space, so the whole
+   * one-page Home site still produced ~17 blank/partial pages around the
+   * summary (owner report: "all 17 pages print option is coming"). Ancestors
+   * of the scope stay rendered but are flattened (static, auto height, no
+   * padding/margins/overflow) so the summary flows at the top of page 1.
+   */
+  body.print-scope-active :not(:has(.print-scope)):not(.print-scope):not(.print-scope *) {
+    display: none !important;
   }
-  body.print-scope-active .print-scope,
-  body.print-scope-active .print-scope * {
-    visibility: visible;
+  body.print-scope-active :has(.print-scope):not(.print-scope) {
+    display: block !important;
+    position: static !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    overflow: visible !important;
+    transform: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  html:has(body.print-scope-active),
+  body.print-scope-active {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
   body.print-scope-active .print-scope {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    break-inside: avoid;
   }
 }
 
