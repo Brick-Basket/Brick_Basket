@@ -6,11 +6,15 @@ import { Logo } from "@/components/brand/logo";
 import { usePermission } from "@/lib/permissions/use-permission";
 import type { NavGroup } from "@/components/shell/nav-config";
 import { cn } from "@/lib/utils/cn";
+import { ADMIN_ROUTES, PORTAL_ROUTES } from "@/lib/constants/routes";
+
+/** Each shell's root route is a prefix of every other route in that shell, so it must only match exactly — otherwise Dashboard/Overview stays highlighted on every sub-page. */
+const EXACT_MATCH_ROUTES: string[] = [ADMIN_ROUTES.home, PORTAL_ROUTES.home];
 
 function NavLink({ item }: { item: NavGroup["items"][number] }) {
   const pathname = usePathname();
   const allowed = usePermission(item.permission);
-  const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+  const active = pathname === item.href || (!EXACT_MATCH_ROUTES.includes(item.href) && pathname.startsWith(`${item.href}/`));
   const Icon = item.icon;
 
   if (!allowed) return null;

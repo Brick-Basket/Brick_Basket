@@ -32,7 +32,7 @@ export const mockStockEntries: StockEntry[] = [
     openingStock: 45,
     receivedToday: 20,
     consumedToday: 28,
-    supplierName: "Local Aggregates Supply Co.",
+    supplierName: "Deccan Building Materials",
     createdAt: "2026-07-20T12:05:00.000Z",
     updatedAt: "2026-07-20T12:05:00.000Z",
   },
@@ -208,5 +208,35 @@ export const mockStockEntries: StockEntry[] = [
     remarks: "Issued against Store Requisition MR-0010.",
     createdAt: "2026-09-25T12:00:00.000Z",
     updatedAt: "2026-09-25T12:00:00.000Z",
+  },
+  {
+    // Reconciles with Wastage's cement entry for this date (12 bags damaged
+    // in transit) — the Stock Statement stays a manual ledger by design
+    // (docs/OPEN_QUESTIONS.md #32), so this row is seeded to agree with it.
+    id: "stock_15",
+    projectId: "proj_modern_residence",
+    material: "cement",
+    uom: "bag_50kg",
+    date: "2026-07-21",
+    openingStock: 340,
+    receivedToday: 0,
+    consumedToday: 12,
+    remarks: "12 bags written off as wastage — damaged in transit (see Wastage).",
+    createdAt: "2026-07-21T12:00:00.000Z",
+    updatedAt: "2026-07-21T12:00:00.000Z",
+  },
+  {
+    // Reconciles with MR-0001 (storereq_1) — 150 bags issued on 21 Aug.
+    id: "stock_16",
+    projectId: "proj_modern_residence",
+    material: "cement",
+    uom: "bag_50kg",
+    date: "2026-08-21",
+    openingStock: 328,
+    receivedToday: 0,
+    consumedToday: 150,
+    remarks: "Issued against Store Requisition MR-0001.",
+    createdAt: "2026-08-21T12:00:00.000Z",
+    updatedAt: "2026-08-21T12:00:00.000Z",
   },
 ];

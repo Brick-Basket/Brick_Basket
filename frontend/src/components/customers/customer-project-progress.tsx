@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Pencil, Loader2, Check, ChevronDown, ChevronUp, History, Sparkles, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -12,6 +13,7 @@ import { useUpdateProjectProgress, useProjectProgressLog } from "@/hooks/use-pro
 import { useScheduleBasedProgress } from "@/hooks/use-project-progress";
 import { manualProgressNeedsReason, PROGRESS_OVERRIDE_REASON_THRESHOLD } from "@/lib/utils/project-progress";
 import { formatDateTime } from "@/lib/utils/format";
+import { ADMIN_ROUTES } from "@/lib/constants/routes";
 import type { Project } from "@/types/domain/project";
 
 /**
@@ -95,7 +97,9 @@ export function CustomerProjectProgress({ project }: { project: Project }) {
     <div className="flex flex-col gap-3 rounded-card border border-border p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="font-medium text-ink">{project.name}</p>
+          <Link href={`${ADMIN_ROUTES.projects}/${project.id}`} className="font-medium text-ink underline-offset-2 hover:text-brand-red hover:underline">
+            {project.name}
+          </Link>
           <p className="text-xs text-ink-muted">{project.location}</p>
         </div>
         <PermissionGuard permission="customers:write">

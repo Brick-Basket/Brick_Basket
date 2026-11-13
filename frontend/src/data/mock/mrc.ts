@@ -2,7 +2,7 @@ import type { MRC, MRCLineItem } from "@/types/domain/mrc";
 
 /**
  * Mock/demo dataset only — never imported outside
- * src/lib/api/adapters/mrc-adapter.ts. All four records are issued to
+ * src/lib/api/adapters/mrc-adapter.ts. Luxury Villa's records are issued to
  * `u_customer` (the only demo login with a customer persona — see
  * src/lib/auth/mock-users.ts) so signing in to `/dashboard/mrc` exercises
  * the full list, including one of each status.
@@ -10,9 +10,11 @@ import type { MRC, MRCLineItem } from "@/types/domain/mrc";
  * `mrc_1`/`mrc_3` use `proj_luxury_villa` (the only mock project with a
  * matching `customerId`) with hand-typed ("manual") lines. `mrc_2`/`mrc_4`
  * demonstrate the `source: "grn"` path by certifying real received lines
- * from Part 11's `grn_1`/`grn_2` (against `proj_modern_residence`, which
- * has no `customerId` of its own — see mrc.ts's header comment on why
- * `customerId` is independent of the project's).
+ * from Part 11's `grn_1`/`grn_2` (against `proj_modern_residence`) —
+ * addressed to that project's own customer, `cust_modern_residence`,
+ * matching `proj_modern_residence.customerId` and its accepted contract.
+ * `mrc_6` was added so the `u_customer` demo login still has one MRC of
+ * every status after `mrc_2`/`mrc_4` moved to their real customer.
  *
  * `mrc_5` (Gorakhpur Business Park) was added alongside a fix to the
  * create form's "From Received Goods (GRN)" picker (`mrc-line-items-
@@ -42,7 +44,7 @@ export const mockMRCs: MRC[] = [
   {
     id: "mrc_2",
     mrcNumber: "BB-MRC-2026-002",
-    customerId: "u_customer",
+    customerId: "cust_modern_residence",
     projectId: "proj_modern_residence",
     status: "issued",
     notes: "Certifying the first GRN delivery — paint and sanitaryware.",
@@ -68,7 +70,7 @@ export const mockMRCs: MRC[] = [
   {
     id: "mrc_4",
     mrcNumber: "BB-MRC-2026-004",
-    customerId: "u_customer",
+    customerId: "cust_modern_residence",
     projectId: "proj_modern_residence",
     status: "draft",
     notes: "Draft — balance sanitaryware delivery plus a manually logged accessory.",
@@ -90,6 +92,19 @@ export const mockMRCs: MRC[] = [
     declineReason: null,
     createdAt: "2026-09-26T07:00:00.000Z",
     updatedAt: "2026-09-26T07:00:00.000Z",
+  },
+  {
+    id: "mrc_6",
+    mrcNumber: "BB-MRC-2026-006",
+    customerId: "u_customer",
+    projectId: "proj_luxury_villa",
+    status: "issued",
+    notes: "Master-bedroom wardrobes and electrical fittings — awaiting your acceptance.",
+    issuedAt: "2026-08-20T06:00:00.000Z",
+    respondedAt: null,
+    declineReason: null,
+    createdAt: "2026-08-19T09:00:00.000Z",
+    updatedAt: "2026-08-20T06:00:00.000Z",
   },
 ];
 
@@ -183,5 +198,28 @@ export const mockMRCLineItems: MRCLineItem[] = [
     quantity: 2_800,
     make: "Tata Tiscon",
     warrantyTerms: undefined,
+  },
+  // mrc_6 — issued, manual lines against proj_luxury_villa (gives the demo
+  // customer login an "issued" MRC to accept/decline now that mrc_2 belongs
+  // to Modern Residence's own customer).
+  {
+    id: "mrcli_9",
+    mrcId: "mrc_6",
+    source: "manual",
+    description: "Modular Wardrobe — Master Bedroom",
+    uom: "set",
+    quantity: 1,
+    make: "Godrej Interio",
+    warrantyTerms: "5 years on hinges and hardware",
+  },
+  {
+    id: "mrcli_10",
+    mrcId: "mrc_6",
+    source: "manual",
+    description: "Modular Switches & Sockets",
+    uom: "each",
+    quantity: 36,
+    make: "Legrand",
+    warrantyTerms: "2 years manufacturer warranty",
   },
 ];

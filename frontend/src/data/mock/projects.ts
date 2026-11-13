@@ -50,7 +50,11 @@ export const mockProjects: Project[] = [
     name: "Modern Residence",
     location: "Lucknow, UP",
     customerId: "cust_modern_residence",
-    progressPercentage: 15,
+    // Seeded to match this project's Schedule-computed figure (43% across its
+    // 8 seeded activities as of 11 Sept 2026) — Schedule now writes through to
+    // this field on every edit, so a lower stale seed here would only disagree
+    // with the Schedule page until someone happened to edit an activity.
+    progressPercentage: 43,
     status: "in_progress",
     plotSizeSqft: 4800,
     builtUpAreaSqft: 3600,

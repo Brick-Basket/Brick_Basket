@@ -250,7 +250,7 @@ function ProjectDetailContent({ projectId, onBack }: { projectId: string; onBack
           <Card className="flex flex-col gap-3 p-5 lg:col-span-2">
             <div className="flex items-center justify-between">
               <p className="font-heading text-base font-semibold text-ink">Construction Timeline</p>
-              <span className="text-xs text-ink-muted">{project.progressPercentage ?? 0}% complete — not stored, a snapshot editable from the Customer Module</span>
+              <span className="text-xs text-ink-muted">{project.progressPercentage ?? 0}% complete — kept in sync automatically from the Project Schedule (can be overridden from the Customer Module)</span>
             </div>
             <ol className="flex flex-col gap-2">
               {CONSTRUCTION_STAGES.map((stage, i) => {

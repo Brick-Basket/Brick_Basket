@@ -1,5 +1,24 @@
 # Changelog
 
+## Modern Residence end-to-end interconnection audit (Leads → Dashboard) — seed-data and UI gaps fixed
+
+Owner asked for the Modern Residence project to be walked live from Leads through to the last Dashboard section and for every gap in how modules connect to be listed and fixed. Everything below was found by driving the running app (Admin — Aditi Sharma) and fixed at the source.
+
+- **Material Requisition Confirmations (`mrc.ts`)** — `mrc_2` and `mrc_4` (Modern Residence) were owned by the generic `u_customer`; they now belong to `cust_modern_residence`. Added `mrc_6` (BB-MRC-2026-006, issued, Luxury Villa, wardrobe + switches/sockets) so the `u_customer` portal still has an issued MRC to accept or decline.
+- **Site Updates (`site-updates.ts`)** — poster IDs/names pointed at users who do not exist (`u_site_engineer`/Ramesh Yadav, `u_project_manager`/Anita Sharma); remapped to `u_engineer`/Sana Iqbal and `u_pm`/Karan Mehta. The Modern Residence update is now dated 11 Sept 2026 and describes ground-floor brickwork, matching the Schedule.
+- **Leads (`leads.ts`)** — `lead_seed_2` (Rohit Malhotra) was still "New" although `cust_rohit_malhotra` exists with source "From Lead"; now Converted, so Leads shows "View Customer" and the Dashboard "New Leads" tile reads 3 instead of 4.
+- **GRN table (`grn-table.tsx`)** — the PO column showed the raw PO id; it now resolves to the PO number (BB-PO-2026-001).
+- **Sidebar (`sidebar.tsx`)** — the Dashboard and portal-home links used prefix matching and stayed highlighted on every page; they are now exact-match only.
+- **Project progress seed (`projects.ts`)** — `proj_modern_residence.progressPercentage` 15 → 43 so the Projects list, Project detail, Customer page and Schedule all agree; Project detail caption now says progress is kept in sync from the Schedule.
+- **Stock Statement (`stock-entries.ts`)** — sand supplier renamed to an existing vendor (Deccan Building Materials); added cement rows 21 Jul (`stock_15`) and 21 Aug (`stock_16`, issued against MR-0001) so the ledger reflects the requisition. Stock remains a manually maintained ledger by design (OPEN_QUESTIONS #32).
+- **GSTR (`gstr-records.ts`)** — taxable value/tax now tie to the vendor invoices they cite (VINV-2026-041 ₹4,50,000/₹81,000; VINV-2026-058 ₹2,10,000/₹37,800, period 2026-08).
+- **Project Cost (`cost-entries.ts`)** — Modern Residence budget/actual rows rescaled (₹48,75,000 / ₹49,55,000) so they are in proportion to the ₹79,88,400 contract value.
+- **Customer progress card (`customer-project-progress.tsx`)** — project name is now a link to the project detail page.
+- **Deliberately not changed**: automatic stock postings from MR/Wastage/GRN (owner-confirmed manual ledger); Cost-to-Complete vs Project Cost Accounting (different computation by design); Dashboard not following the topbar project selector and having no attention items for unpaid vendor invoices/draft MRCs; minor seed oddities (no originating lead for Modern Residence — customer is "Direct").
+- **Docs**: this entry; `docs/OPEN_QUESTIONS.md` row #93.
+
+Verified live: MRC list, GRN, Site Updates, GSTR, Project Cost, Stock, Leads, Customers, Projects list/detail, Schedule (43%), Cost-to-Complete and Dashboard (New Leads 3) — no console errors. A full `tsc --noEmit` could not finish on the mounted drive in this environment; run `npm run typecheck` and `npm test` natively.
+
 ## Disabled Reports & Analytics, admin-composed Notifications broadcasting, and the Settings nav item — restoring the admin Dashboard/nav to the owner writeup
 
 Owner, after reviewing the admin area, asked to "restore every aspect of dashboard as per the writeup, undo / comment reports and analytics, notifications and settings" — and to do it so a future "restore" request could be handled comfortably. All three modules trace back to `claude/REFERENCE_SITE_ADMIN_AUDIT.md` — an audit of a demo site the owner built themselves *before* the formal Master Frontend Prompt / Owner Requirements writeup existed, not an owner-supplied requirement — and were never in the writeup's own Part 20 route list. Nothing was deleted: every type, adapter, mock record, page component, and nav entry for all three still exists in the repo untouched; each is just skipped at render time behind a flag.
