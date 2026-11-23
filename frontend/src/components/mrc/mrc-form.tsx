@@ -12,6 +12,7 @@ import { useSession } from "@/components/providers/auth-provider";
 import { useCustomers } from "@/hooks/use-customers";
 import { useCreateMRC, useUpdateMRC } from "@/hooks/use-mrc";
 import { useProjects } from "@/hooks/use-projects";
+import { useProjectContext } from "@/components/providers/project-provider";
 import { MRCLineItemsEditor } from "@/components/mrc/mrc-line-items-editor";
 import { mrcFormSchema, type MRCFormValues } from "@/components/mrc/mrc-form-schema";
 import type { MRC, CreateMRCLineInput } from "@/types/domain/mrc";
@@ -40,6 +41,8 @@ export function MRCForm({
   const { session } = useSession();
   const { customers, status: customersStatus } = useCustomers();
   const { projects: allProjects } = useProjects();
+  // Final Query #6: the project is chosen once (top bar) — new records default to it and cannot be filed against another.
+  const { selected: selectedProject } = useProjectContext();
   const { submit: createMrc, status: createStatus, error: createError } = useCreateMRC();
   const { submit: updateMrc, status: updateStatus, error: updateError } = useUpdateMRC();
 
@@ -53,7 +56,7 @@ export function MRCForm({
     resolver: zodResolver(mrcFormSchema),
     defaultValues: {
       customerId: mrc?.customerId ?? "",
-      projectId: mrc?.projectId ?? "",
+      projectId: mrc?.projectId ?? selectedProject?.id ?? "",
       notes: mrc?.notes ?? "",
       lines:
         initialLines?.map((l) =>
@@ -129,8 +132,8 @@ export function MRCForm({
 
         <FormField label="Project (optional)" htmlFor="mrc-project" hint="Which project these materials belong to.">
           <Select id="mrc-project" disabled={mode === "edit"} {...register("projectId")}>
-            <option value="">No project yet</option>
-            {allProjects.map((p) => (
+            {!(selectedProject && mode !== "edit") && <option value="">No project yet</option>}
+            {(selectedProject && mode !== "edit" ? allProjects.filter((q) => q.id === selectedProject.id) : allProjects).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name} — {p.location}
               </option>

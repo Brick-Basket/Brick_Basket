@@ -13,6 +13,7 @@ import { useSession } from "@/components/providers/auth-provider";
 import { useCreateFixedAsset, useUpdateFixedAsset } from "@/hooks/use-fixed-assets";
 import { FIXED_ASSET_CATEGORY_CONFIG, FIXED_ASSET_MIN_VALUE } from "@/components/finance/fixed-asset-config";
 import { useProjects } from "@/hooks/use-projects";
+import { useProjectContext } from "@/components/providers/project-provider";
 import { useVendors } from "@/hooks/use-vendors";
 import type { FixedAsset } from "@/types/domain/fixed-asset";
 
@@ -51,6 +52,8 @@ export function FixedAssetForm({
   const { submit: createAsset, status: createStatus, error: createError } = useCreateFixedAsset();
   const { submit: updateAsset, status: updateStatus, error: updateError } = useUpdateFixedAsset();
   const { projects: allProjects } = useProjects();
+  // Final Query #6: the project is chosen once (top bar) — new records default to it and cannot be filed against another.
+  const { selected: selectedProject } = useProjectContext();
   const { result: vendorsResult } = useVendors({});
   const allVendors = vendorsResult?.items ?? [];
 
@@ -67,7 +70,7 @@ export function FixedAssetForm({
       value: asset?.value ?? FIXED_ASSET_MIN_VALUE + 1,
       purchaseDate: asset?.purchaseDate ?? "",
       vendorId: asset?.vendorId ?? "",
-      projectId: asset?.projectId ?? "",
+      projectId: asset?.projectId ?? selectedProject?.id ?? "",
       serialNumber: asset?.serialNumber ?? "",
       status: asset?.status ?? "active",
       disposedAt: asset?.disposedAt ?? "",
@@ -156,8 +159,8 @@ export function FixedAssetForm({
         </FormField>
         <FormField label="Project (optional)" htmlFor="asset-project" hint="Leave unset for an organization-wide asset.">
           <Select id="asset-project" {...register("projectId")}>
-            <option value="">Organization-wide</option>
-            {allProjects.map((p) => (
+            {!(selectedProject) && <option value="">Organization-wide</option>}
+            {(selectedProject ? allProjects.filter((q) => q.id === selectedProject.id) : allProjects).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>

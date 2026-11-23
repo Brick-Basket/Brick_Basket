@@ -1,5 +1,7 @@
 "use client";
 
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { vendorsAdapter } from "@/lib/api/adapters/vendors-adapter";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -63,6 +65,20 @@ function AdminVendorsContent() {
             New Vendor
           </Button>
         </PermissionGuard>
+      </div>
+
+      <div className="flex justify-end">
+
+        <ExportExcelButton
+
+          filename="vendors"
+
+          sheetName="Vendors"
+
+          fetchRecords={() => vendorsAdapter.list({ ...filters, page: 1, pageSize: 100000 }).then((r) => r.items as object[])}
+
+        />
+
       </div>
 
       <VendorFilters value={filters} onChange={setFilters} />

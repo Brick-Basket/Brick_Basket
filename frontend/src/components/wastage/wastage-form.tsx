@@ -1,5 +1,6 @@
 "use client";
 
+import { UomSelect, UomSelectField, normalizeUom } from "@/components/ui/uom-select";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -12,6 +13,7 @@ import { FormField } from "@/components/ui/form-field";
 import { useSession } from "@/components/providers/auth-provider";
 import { useCreateWastageEntry, useUpdateWastageEntry } from "@/hooks/use-wastage";
 import { useProjects } from "@/hooks/use-projects";
+import { useProjectContext } from "@/components/providers/project-provider";
 import { STOCK_MATERIAL_CONFIG, STOCK_MATERIAL_ORDER } from "@/components/stock/stock-material-config";
 import type { WastageEntry } from "@/types/domain/wastage-entry";
 
@@ -57,6 +59,8 @@ export function WastageForm({
   const { submit: createEntry, status: createStatus, error: createError } = useCreateWastageEntry();
   const { submit: updateEntry, status: updateStatus, error: updateError } = useUpdateWastageEntry();
   const { projects } = useProjects();
+  // Final Query #6: the project is chosen once (top bar) — new records default to it and cannot be filed against another.
+  const { selected: selectedProject } = useProjectContext();
 
   const {
     register,
@@ -66,7 +70,7 @@ export function WastageForm({
   } = useForm<WastageFormValues>({
     resolver: zodResolver(wastageFormSchema),
     defaultValues: {
-      projectId: entry?.projectId ?? "",
+      projectId: entry?.projectId ?? selectedProject?.id ?? "",
       material: entry?.material ?? "cement",
       otherMaterialName: entry?.otherMaterialName ?? "",
       uom: entry?.uom ?? "",
@@ -111,8 +115,8 @@ export function WastageForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Project" htmlFor="waste-project" required error={errors.projectId?.message} hint={mode === "edit" ? "Can't be changed after creation." : undefined}>
           <Select id="waste-project" disabled={mode === "edit"} invalid={!!errors.projectId} {...register("projectId")}>
-            <option value="">Select a project…</option>
-            {projects.map((p) => (
+            {!(selectedProject && mode !== "edit") && <option value="">Select a project…</option>}
+            {(selectedProject && mode !== "edit" ? projects.filter((q) => q.id === selectedProject.id) : projects).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
@@ -146,7 +150,7 @@ export function WastageForm({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Unit" htmlFor="waste-uom" required error={errors.uom?.message}>
-          <Input id="waste-uom" placeholder="bag, kg, box…" invalid={!!errors.uom} {...register("uom")} />
+          <UomSelect id="waste-uom" legacyValue={entry?.uom} invalid={!!errors.uom} {...register("uom")} />
         </FormField>
         <FormField label="Date Recorded" htmlFor="waste-date" required error={errors.recordedAt?.message}>
           <Input id="waste-date" type="date" invalid={!!errors.recordedAt} {...register("recordedAt")} />

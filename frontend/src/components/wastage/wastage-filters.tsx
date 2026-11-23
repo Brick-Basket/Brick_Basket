@@ -17,7 +17,7 @@ import type { StockMaterial } from "@/types/domain/stock-entry";
  */
 export function WastageFilters({ value, onChange }: { value: WastageListParams; onChange: (next: WastageListParams) => void }) {
   const { projects: allProjects } = useProjects();
-  const { setSelectedId } = useProjectContext();
+  const { selected: selectedProject, setSelectedId } = useProjectContext();
   return (
     <FilterBar>
       <SearchInput
@@ -40,6 +40,8 @@ export function WastageFilters({ value, onChange }: { value: WastageListParams; 
           </option>
         ))}
       </Select>
+      {/* Final Query #6: the project is chosen ONCE, in the top bar — module filters no longer ask again. */}
+      {!selectedProject && (
       <Select
         value={value.projectId ?? ""}
         onChange={(e) => {
@@ -57,6 +59,7 @@ export function WastageFilters({ value, onChange }: { value: WastageListParams; 
           </option>
         ))}
       </Select>
+      )}
     </FilterBar>
   );
 }

@@ -28,7 +28,7 @@ Project ──▶ WastageEntry[] (per material)
 DPR ──▶ ScheduleProgress ──▶ ProjectSchedule
 MRC ──▶ Customer (acceptance)
 Invoice / Payment ──▶ CostEntry ──▶ CostToComplete
-GRN(purchase) ──▶ GSTRRecord(type="purchase")
+GRN(purchase) ──▶ GSTRRecord(type="purchase", source="grn" — derived live for GRNs with no manual entry; manual rows have source="manual")
 Contract(accepted) ──▶ GSTRRecord(type="sales") (or a manual saleDescription, no Contract)
 TaxRecord, FixedAsset — flat ledgers, optionally scoped to Project (FixedAsset also optionally to Vendor)
 CostEntry ──▶ CostToComplete(A, B)  ┐

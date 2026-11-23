@@ -1,5 +1,7 @@
 "use client";
 
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { wastageAdapter } from "@/lib/api/adapters/wastage-adapter";
 import { useEffect, useRef, useState } from "react";
 import { LayoutGrid, Plus, Table as TableIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -116,6 +118,20 @@ function AdminWastageContent() {
             </Button>
           </PermissionGuard>
         </div>
+      </div>
+
+      <div className="flex justify-end">
+
+        <ExportExcelButton
+
+          filename="wastage"
+
+          sheetName="Wastage"
+
+          fetchRecords={() => wastageAdapter.list({ ...filters, page: 1, pageSize: 100000 }).then((r) => r.items as object[])}
+
+        />
+
       </div>
 
       <WastageFilters value={filters} onChange={handleFiltersChange} />

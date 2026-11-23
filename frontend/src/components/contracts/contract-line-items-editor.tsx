@@ -1,5 +1,6 @@
 "use client";
 
+import { UomSelect, UomSelectField, normalizeUom } from "@/components/ui/uom-select";
 import { useFieldArray, useWatch, type Control, type FieldErrors, type UseFormRegister } from "react-hook-form";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -78,7 +79,7 @@ export function ContractLineItemsEditor({
                 </div>
                 <div>
                   <Label htmlFor={`li-uom-${index}`}>UOM</Label>
-                  <Input id={`li-uom-${index}`} className="mt-1.5" placeholder="sq.ft" invalid={!!rowErrors?.uom} {...register(`lineItems.${index}.uom`)} />
+                  <UomSelectField control={control} register={register} name={`lineItems.${index}.uom`} id={`li-uom-${index}`} className="mt-1.5" invalid={!!rowErrors?.uom} />
                   {rowErrors?.uom && <p className="mt-1 text-xs text-error">{rowErrors.uom.message}</p>}
                 </div>
                 <div>

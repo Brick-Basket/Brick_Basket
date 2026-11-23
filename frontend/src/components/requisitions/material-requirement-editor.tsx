@@ -1,5 +1,6 @@
 "use client";
 
+import { UomSelect, UomSelectField, normalizeUom } from "@/components/ui/uom-select";
 import { useFieldArray, useWatch, type Control, type FieldErrors, type UseFormRegister, type UseFormSetValue } from "react-hook-form";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -141,7 +142,7 @@ function MaterialRequirementRow({
                 setValue(`lines.${index}.aceItemId`, e.target.value || undefined);
                 if (selected) {
                   setValue(`lines.${index}.description`, selected.itemDescription);
-                  setValue(`lines.${index}.uom`, selected.uom);
+                  setValue(`lines.${index}.uom`, normalizeUom(selected.uom));
                 }
               }}
             >
@@ -167,13 +168,14 @@ function MaterialRequirementRow({
 
         <div>
           <Label htmlFor={`mr-uom-${index}`}>UOM</Label>
-          <Input
+          <UomSelectField
+            control={control}
+            register={register}
+            name={`lines.${index}.uom`}
             id={`mr-uom-${index}`}
             className="mt-1.5"
-            placeholder="kg, sq.ft, each…"
             disabled={source === "predefined"}
             invalid={!!rowErrors?.uom}
-            {...register(`lines.${index}.uom`)}
           />
         </div>
         <div>

@@ -1,5 +1,7 @@
 "use client";
 
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { grnAdapter } from "@/lib/api/adapters/grn-adapter";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -83,6 +85,20 @@ function AdminGRNContent() {
             Record GRN
           </Button>
         </PermissionGuard>
+      </div>
+
+      <div className="flex justify-end">
+
+        <ExportExcelButton
+
+          filename="grn"
+
+          sheetName="GRN"
+
+          fetchRecords={() => grnAdapter.list({ ...filters, page: 1, pageSize: 100000 }).then((r) => r.items as object[])}
+
+        />
+
       </div>
 
       <GRNFilters value={filters} onChange={handleFiltersChange} />

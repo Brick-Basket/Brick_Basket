@@ -20,6 +20,7 @@ import { contractsAdapter } from "@/lib/api/adapters/contracts-adapter";
 import { ContractStatusTimeline } from "@/components/contracts/contract-status-timeline";
 import { ContractLineItemsTable } from "@/components/contracts/contract-line-items-table";
 import { ContractAuditHistory } from "@/components/contracts/contract-audit-history";
+import { ContractProgressUpdates } from "@/components/contracts/contract-progress-updates";
 import { CONTRACT_STATUS_CONFIG } from "@/components/contracts/contract-status-config";
 import { CONTRACT_CATEGORY_TYPE_CONFIG } from "@/components/contracts/contract-category-type-config";
 import { CONSTRUCTION_PACKAGES } from "@/lib/content/public-site";
@@ -341,6 +342,8 @@ export function ContractDetail({
           </div>
         )}
       </dl>
+
+      <ContractProgressUpdates contract={contract} perspective={perspective} />
 
       <div className="border-t border-border pt-4">
         <h3 className="mb-3 font-heading text-sm font-semibold text-ink">Acceptance / Audit History</h3>

@@ -2,6 +2,8 @@ import type { CreateGSTRRecordInput, GSTRRecord, GSTRRecordType, UpdateGSTRRecor
 import { mockGSTRRecords } from "@/data/mock/gstr-records";
 import { grnAdapter } from "@/lib/api/adapters/grn-adapter";
 import { contractsAdapter } from "@/lib/api/adapters/contracts-adapter";
+import { purchaseOrdersAdapter } from "@/lib/api/adapters/purchase-orders-adapter";
+import { vendorsAdapter } from "@/lib/api/adapters/vendors-adapter";
 
 /**
  * Adapter boundary for GSTR Financial Reporting (Part 17). Components/
@@ -55,9 +57,51 @@ export interface GSTRAdapter {
 class MockGSTRAdapter implements GSTRAdapter {
   private items: GSTRRecord[] = [...mockGSTRRecords];
 
+  /**
+   * Final Query #8 ("GSTR entry data is also not getting reflected from series
+   * data entered during GRN"): every GRN now produces a purchase GSTR row
+   * automatically — period from the receipt date, taxable value = Σ(received
+   * qty × PO rate) over the GRN's lines, tax = taxable × the PO's tax %, GSTIN
+   * from the vendor master, invoice reference = the GRN number. A manual
+   * purchase record for the same GRN (finance correcting the figures) takes
+   * precedence over the generated one.
+   */
+  private async deriveFromGRNs(): Promise<GSTRRecord[]> {
+    const covered = new Set(this.items.filter((i) => i.type === "purchase" && i.grnId).map((i) => i.grnId as string));
+    const grns = (await grnAdapter.list({ page: 1, pageSize: 100000 })).items.filter((g) => !covered.has(g.id));
+    const out: GSTRRecord[] = [];
+    for (const grn of grns) {
+      const [lines, po, vendor] = await Promise.all([
+        grnAdapter.listLineItems(grn.id),
+        purchaseOrdersAdapter.get(grn.purchaseOrderId),
+        vendorsAdapter.get(grn.vendorId),
+      ]);
+      const taxable = Math.round(lines.reduce((sum, l) => sum + l.receivedQuantity * l.rate, 0) * 100) / 100;
+      if (taxable <= 0) continue;
+      const taxPercent = po?.taxPercent ?? 18;
+      out.push({
+        id: `gstr_auto_${grn.id}`,
+        type: "purchase",
+        period: grn.receivedAt.slice(0, 7),
+        projectId: grn.projectId,
+        grnId: grn.id,
+        vendorId: grn.vendorId,
+        gstin: vendor?.gstin,
+        taxableValue: taxable,
+        taxAmount: Math.round(taxable * taxPercent) / 100,
+        invoiceReference: grn.grnNumber,
+        notes: `Auto-generated from ${grn.grnNumber} (GST ${taxPercent}% per PO).`,
+        source: "grn",
+        createdAt: grn.createdAt,
+        updatedAt: grn.updatedAt,
+      });
+    }
+    return out;
+  }
+
   async list(params: GSTRListParams = {}): Promise<GSTRListResult> {
     await delay(300);
-    let items = [...this.items];
+    let items = [...this.items, ...(await this.deriveFromGRNs())];
 
     if (params.type) items = items.filter((i) => i.type === params.type);
     if (params.projectId) items = items.filter((i) => i.projectId === params.projectId);
@@ -90,7 +134,9 @@ class MockGSTRAdapter implements GSTRAdapter {
 
   async get(id: string): Promise<GSTRRecord | null> {
     await delay(200);
-    return this.items.find((i) => i.id === id) ?? null;
+    const manual = this.items.find((i) => i.id === id);
+    if (manual) return manual;
+    return (await this.deriveFromGRNs()).find((i) => i.id === id) ?? null;
   }
 
   async create(input: CreateGSTRRecordInput, _actor: GSTRActor): Promise<GSTRRecord> {
@@ -155,6 +201,21 @@ class MockGSTRAdapter implements GSTRAdapter {
 
   async update(id: string, patch: UpdateGSTRRecordInput, _actor: GSTRActor): Promise<GSTRRecord> {
     await delay(350);
+    // Editing an auto-generated (GRN-derived) row "adopts" it: it becomes a
+    // normal manual record for that GRN, which then suppresses the generated one.
+    if (id.startsWith("gstr_auto_") && !this.items.some((i) => i.id === id)) {
+      const derived = (await this.deriveFromGRNs()).find((i) => i.id === id);
+      if (!derived) throw new Error("GSTR record not found.");
+      const adopted: GSTRRecord = {
+        ...derived,
+        ...patch,
+        id: `gstr_${Math.random().toString(36).slice(2, 10)}`,
+        source: "manual",
+        updatedAt: new Date().toISOString(),
+      };
+      this.items = [adopted, ...this.items];
+      return adopted;
+    }
     const item = this.mustFind(id);
     const updated: GSTRRecord = { ...item, ...patch, updatedAt: new Date().toISOString() };
     this.items = this.items.map((i) => (i.id === id ? updated : i));

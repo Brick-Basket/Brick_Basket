@@ -9,18 +9,22 @@ import { formatINR } from "@/lib/utils/format";
 import { useProjects } from "@/hooks/use-projects";
 import { useVendors } from "@/hooks/use-vendors";
 import { useCustomers } from "@/hooks/use-customers";
-import { mockGRNs } from "@/data/mock/grn";
-import { mockContracts } from "@/data/mock/contracts";
+import { useGRNs } from "@/hooks/use-grn";
+import { useContracts } from "@/hooks/use-contracts";
 import type { GSTRRecord } from "@/types/domain/gstr-record";
 import type { Vendor } from "@/types/domain/vendor";
 import type { Customer } from "@/types/domain/customer";
 
-function referenceLabel(record: GSTRRecord): string {
+function referenceLabel(
+  record: GSTRRecord,
+  grns: { id: string; grnNumber: string }[],
+  contracts: { id: string; contractNumber: string }[],
+): string {
   if (record.type === "purchase") {
-    return mockGRNs.find((g) => g.id === record.grnId)?.grnNumber ?? "—";
+    return grns.find((g) => g.id === record.grnId)?.grnNumber ?? "—";
   }
   if (record.contractId) {
-    return mockContracts.find((c) => c.id === record.contractId)?.contractNumber ?? "—";
+    return contracts.find((c) => c.id === record.contractId)?.contractNumber ?? "—";
   }
   return record.saleDescription ?? "—";
 }
@@ -53,13 +57,27 @@ export function GSTRTable({
   const { result: vendorsResult } = useVendors({});
   const allVendors = vendorsResult?.items ?? [];
   const { customers: allCustomers } = useCustomers();
+  // Resolve references through the live adapters (not the static seed arrays) so GRNs/contracts created this session resolve too.
+  const { result: grnResult } = useGRNs({ pageSize: 1000 });
+  const { result: contractResult } = useContracts({ pageSize: 1000 });
+  const allGrns = grnResult?.items ?? [];
+  const allContracts = contractResult?.items ?? [];
   const columns: DataTableColumn<GSTRRecord>[] = [
     {
       key: "type",
       header: "Category",
       render: (r) => {
         const { label, variant } = GSTR_TYPE_CONFIG[r.type];
-        return <Badge variant={variant}>{label}</Badge>;
+        return (
+          <div className="flex flex-col items-start gap-1">
+            <Badge variant={variant}>{label}</Badge>
+            {r.source === "grn" && (
+              <span className="text-[11px] text-ink-muted" title="Generated automatically from the GRN — edit to adjust figures">
+                Auto from GRN
+              </span>
+            )}
+          </div>
+        );
       },
     },
     {
@@ -67,7 +85,7 @@ export function GSTRTable({
       header: "Reference",
       render: (r) => (
         <div>
-          <p className="font-medium text-ink">{referenceLabel(r)}</p>
+          <p className="font-medium text-ink">{referenceLabel(r, allGrns, allContracts)}</p>
           <p className="text-xs text-ink-muted">{r.invoiceReference ?? "—"}</p>
         </div>
       ),

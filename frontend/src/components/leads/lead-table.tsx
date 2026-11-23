@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ExternalLink, Mail, Phone, UserCheck } from "lucide-react";
+import { ExternalLink, FileSignature, Mail, Phone, UserCheck } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DataTable, type DataTableColumn } from "@/components/domain/data-table";
 import { StatusBadge } from "@/components/domain/status-badge";
@@ -10,6 +10,8 @@ import { findDemoUserById } from "@/lib/auth/mock-users";
 import { cn } from "@/lib/utils/cn";
 import { LEAD_SOURCE_CONFIG } from "@/components/leads/lead-source-config";
 import { LEAD_STATUS_CONFIG } from "@/components/leads/lead-status-config";
+import { CONTRACT_STATUS_CONFIG } from "@/components/contracts/contract-status-config";
+import type { LeadContractLink } from "@/hooks/use-lead-contract-links";
 import { ADMIN_ROUTES } from "@/lib/constants/routes";
 import type { Lead } from "@/types/domain/lead";
 
@@ -34,6 +36,7 @@ export function LeadTable({
   onEdit,
   onConvert,
   customerIdByLeadId,
+  contractLinks,
 }: {
   leads: Lead[];
   sortBy?: string;
@@ -55,6 +58,12 @@ export function LeadTable({
    * than a broken one.
    */
   customerIdByLeadId?: Map<string, string>;
+  /**
+   * leadId -> lead/customer/contract chain (Final Query #2): a converted
+   * lead shows its contract's number + status here once contract conversion
+   * has started, or a "Create Contract" shortcut while it is still pending.
+   */
+  contractLinks?: Map<string, LeadContractLink>;
 }) {
   const columns: DataTableColumn<Lead>[] = [
     {
@@ -131,6 +140,29 @@ export function LeadTable({
           >
             <Mail className="h-3.5 w-3.5" aria-hidden />
           </a>
+          {lead.status === "converted" && contractLinks?.get(lead.id)?.latest && (
+            <Link
+              href={`${ADMIN_ROUTES.contracts}/${contractLinks.get(lead.id)!.latest!.id}`}
+              onClick={(e) => e.stopPropagation()}
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+              title={`Contract ${contractLinks.get(lead.id)!.latest!.contractNumber}`}
+            >
+              <FileSignature className="h-3.5 w-3.5" aria-hidden />
+              Contract: {CONTRACT_STATUS_CONFIG[contractLinks.get(lead.id)!.latest!.status].label}
+            </Link>
+          )}
+          {lead.status === "converted" && contractLinks?.get(lead.id) && !contractLinks.get(lead.id)!.latest && (
+            <PermissionGuard permission="contracts:write">
+              <Link
+                href={`${ADMIN_ROUTES.contracts}/new?leadId=${lead.id}`}
+                onClick={(e) => e.stopPropagation()}
+                className={cn(buttonVariants({ variant: "secondary", size: "sm" }))}
+              >
+                <FileSignature className="h-3.5 w-3.5" aria-hidden />
+                Create Contract
+              </Link>
+            </PermissionGuard>
+          )}
           {lead.status === "converted" && customerIdByLeadId?.get(lead.id) && (
             <Link
               href={`${ADMIN_ROUTES.customers}/${customerIdByLeadId.get(lead.id)}`}

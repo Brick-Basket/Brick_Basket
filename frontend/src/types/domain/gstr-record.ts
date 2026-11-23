@@ -49,6 +49,14 @@ export interface GSTRRecord {
   /** Free-text invoice/GRN/receipt reference shown on the row — not a foreign key. */
   invoiceReference?: string;
   notes?: string;
+  /**
+   * Where this row came from. `"grn"` = generated automatically from a Goods
+   * Receipt Note (Final Query #8: GSTR purchase data must flow from the data
+   * entered at GRN, not be re-keyed); absent/`"manual"` = entered by hand on
+   * the GSTR page. A manual purchase record for the same `grnId` replaces the
+   * auto-generated one.
+   */
+  source?: "manual" | "grn";
   createdAt: string;
   updatedAt: string;
 }

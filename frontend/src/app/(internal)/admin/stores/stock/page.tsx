@@ -1,5 +1,7 @@
 "use client";
 
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { stockAdapter } from "@/lib/api/adapters/stock-adapter";
 import { useEffect, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -92,6 +94,20 @@ function AdminStockContent() {
             Add Entry
           </Button>
         </PermissionGuard>
+      </div>
+
+      <div className="flex justify-end">
+
+        <ExportExcelButton
+
+          filename="stock"
+
+          sheetName="Stock"
+
+          fetchRecords={() => stockAdapter.list({ ...filters, page: 1, pageSize: 100000 }).then((r) => r.items as object[])}
+
+        />
+
       </div>
 
       <StockFilters value={filters} onChange={handleFiltersChange} />

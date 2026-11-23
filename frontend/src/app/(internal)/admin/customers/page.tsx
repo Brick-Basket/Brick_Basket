@@ -1,5 +1,7 @@
 "use client";
 
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { customersAdapter } from "@/lib/api/adapters/customers-adapter";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -82,6 +84,9 @@ function AdminCustomersContent() {
         </PermissionGuard>
       </div>
 
+      <div className="flex justify-end">
+        <ExportExcelButton filename="customers" sheetName="Customers" fetchRecords={() => customersAdapter.listPaged({ search: filtersValue.search, source: filtersValue.source, sortBy, sortDir, page: 1, pageSize: 100000 }).then((r) => r.items as object[])} />
+      </div>
       <CustomerFilters value={filtersValue} onChange={handleFiltersChange} />
 
       {status === "loading" && (

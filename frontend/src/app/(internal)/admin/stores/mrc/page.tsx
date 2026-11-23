@@ -1,5 +1,7 @@
 "use client";
 
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { mrcAdapter } from "@/lib/api/adapters/mrc-adapter";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -91,6 +93,20 @@ function AdminMRCContent() {
             New MRC
           </Button>
         </PermissionGuard>
+      </div>
+
+      <div className="flex justify-end">
+
+        <ExportExcelButton
+
+          filename="mrc"
+
+          sheetName="MRC"
+
+          fetchRecords={() => mrcAdapter.list({ ...filters, page: 1, pageSize: 100000 }).then((r) => r.items as object[])}
+
+        />
+
       </div>
 
       <MRCFilters value={filters} customers={customers} onChange={handleFiltersChange} />

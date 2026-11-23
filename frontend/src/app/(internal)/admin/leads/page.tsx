@@ -1,5 +1,7 @@
 "use client";
 
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { leadsAdapter } from "@/lib/api/adapters/leads-adapter";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LayoutGrid, Plus, Table as TableIcon } from "lucide-react";
@@ -13,6 +15,7 @@ import { Pagination } from "@/components/domain/pagination";
 import { PermissionGuard } from "@/components/shell/permission-guard";
 import { useSession } from "@/components/providers/auth-provider";
 import { useLeads, useTransitionLead, useConvertLeadToCustomer } from "@/hooks/use-leads";
+import { useLeadContractLinks } from "@/hooks/use-lead-contract-links";
 import { useCustomers } from "@/hooks/use-customers";
 import { LeadFilters } from "@/components/leads/lead-filters";
 import { LeadTable } from "@/components/leads/lead-table";
@@ -72,6 +75,7 @@ function LeadsPageContent() {
   // to the Customer record it became. Built once here from the full
   // customer list's `leadId` reverse-pointer and handed down to both views.
   const { customers: allCustomers, refetch: refetchCustomers } = useCustomers();
+  const { byLeadId: contractLinks } = useLeadContractLinks();
   const customerIdByLeadId = useMemo(() => {
     const map = new Map<string, string>();
     for (const c of allCustomers) {
@@ -130,7 +134,7 @@ function LeadsPageContent() {
     if (customer) {
       setConvertingLead(null);
       refetchCustomers();
-      router.push(`${ADMIN_ROUTES.customers}/${customer.id}`);
+      router.push(`${ADMIN_ROUTES.contracts}?converted=${convertingLead.id}`);
     }
   };
 
@@ -174,6 +178,20 @@ function LeadsPageContent() {
           </div>
         </div>
 
+        <div className="flex justify-end">
+
+          <ExportExcelButton
+
+            filename="leads"
+
+            sheetName="Leads"
+
+            fetchRecords={() => leadsAdapter.list({ ...filters, page: 1, pageSize: 100000 }).then((r) => r.items as object[])}
+
+          />
+
+        </div>
+
         <LeadFilters value={filters} onChange={setFilters} />
 
         {status === "loading" && (
@@ -205,6 +223,7 @@ function LeadsPageContent() {
               onEdit={(lead) => setFormState({ mode: "edit", lead })}
               onConvert={(lead) => setConvertingLead(lead)}
               customerIdByLeadId={customerIdByLeadId}
+              contractLinks={contractLinks}
             />
             <Pagination
               page={result.page}
@@ -273,7 +292,7 @@ function LeadsPageContent() {
         title="Convert this lead to a Customer?"
         description={
           convertingLead
-            ? `Creates a new Customer record for "${convertingLead.name}" using this lead's name, email, and phone, and marks the lead "Converted". You'll be taken to the new customer record.`
+            ? `Creates a Customer record for "${convertingLead.name}" using this lead's name, email, and phone, marks the lead "Converted", and moves it to Contracts for contract conversion.`
             : undefined
         }
         confirmLabel="Convert"

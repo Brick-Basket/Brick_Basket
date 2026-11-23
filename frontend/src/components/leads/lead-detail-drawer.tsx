@@ -92,7 +92,7 @@ export function LeadDetailDrawer({
     if (customer) {
       setConfirmingConvert(false);
       onClose();
-      router.push(`${ADMIN_ROUTES.customers}/${customer.id}`);
+      router.push(`${ADMIN_ROUTES.contracts}?converted=${lead.id}`);
     }
   };
 
@@ -246,7 +246,7 @@ export function LeadDetailDrawer({
         title="Convert this lead to a Customer?"
         description={
           lead
-            ? `Creates a new Customer record for "${lead.name}" using this lead's name, email, and phone, and marks the lead "Converted". You'll be taken to the new customer record.`
+            ? `Creates a Customer record for "${lead.name}" using this lead's name, email, and phone, marks the lead "Converted", and moves it to Contracts for contract conversion.`
             : undefined
         }
         confirmLabel="Convert"

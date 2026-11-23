@@ -1,5 +1,6 @@
 "use client";
 
+import { useProjectContext } from "@/components/providers/project-provider";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { FilterBar } from "@/components/domain/filter-bar";
@@ -15,6 +16,7 @@ export function TaxRecordFilters({
   value: TaxRecordListParams;
   onChange: (next: TaxRecordListParams) => void;
 }) {
+  const { selected: selectedProject } = useProjectContext();
   const { projects: allProjects } = useProjects();
   return (
     <FilterBar>
@@ -38,6 +40,8 @@ export function TaxRecordFilters({
           </option>
         ))}
       </Select>
+      {/* Final Query #6: the project is chosen ONCE, in the top bar — module filters no longer ask again. */}
+      {!selectedProject && (
       <Select
         value={value.projectId ?? ""}
         onChange={(e) => onChange({ ...value, projectId: e.target.value || undefined, page: 1 })}
@@ -51,6 +55,7 @@ export function TaxRecordFilters({
           </option>
         ))}
       </Select>
+      )}
     </FilterBar>
   );
 }

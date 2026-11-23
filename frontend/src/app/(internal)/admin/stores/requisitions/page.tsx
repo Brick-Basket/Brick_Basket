@@ -1,5 +1,7 @@
 "use client";
 
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { storeRequisitionsAdapter } from "@/lib/api/adapters/store-requisitions-adapter";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -99,6 +101,20 @@ function AdminStoreRequisitionsContent() {
             New Request
           </Button>
         </PermissionGuard>
+      </div>
+
+      <div className="flex justify-end">
+
+        <ExportExcelButton
+
+          filename="store-requisitions"
+
+          sheetName="Store Requisitions"
+
+          fetchRecords={() => storeRequisitionsAdapter.list({ ...filters, page: 1, pageSize: 100000 }).then((r) => r.items as object[])}
+
+        />
+
       </div>
 
       <StoreRequisitionFilters value={filters} onChange={handleFiltersChange} />

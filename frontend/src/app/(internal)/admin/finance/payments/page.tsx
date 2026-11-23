@@ -1,5 +1,8 @@
 "use client";
 
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { invoiceAdapter } from "@/lib/api/adapters/invoices-adapter";
+import { paymentAdapter } from "@/lib/api/adapters/payments-adapter";
 import { useEffect, useRef, useState } from "react";
 import { FileText, PieChart, Plus, Receipt as ReceiptIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -270,6 +273,9 @@ function AdminPaymentsContent() {
             <PendingInvoicesPanel items={pendingInvoicesQuery.items} onAddInvoice={openPendingInvoice} />
           )}
 
+          <div className="flex justify-end">
+            <ExportExcelButton filename="invoices" sheetName="Invoices" fetchRecords={() => invoiceAdapter.list({ ...invoiceFilters, page: 1, pageSize: 100000 }).then((r) => r.items as object[])} />
+          </div>
           <InvoiceFilters value={invoiceFilters} onChange={handleInvoiceFiltersChange} />
 
           {invoicesQuery.status === "loading" && (
@@ -316,6 +322,9 @@ function AdminPaymentsContent() {
             </PermissionGuard>
           </div>
 
+          <div className="flex justify-end">
+            <ExportExcelButton filename="vendor-payments" sheetName="Vendor Payments" fetchRecords={() => paymentAdapter.list({ ...vendorPaymentFilters, page: 1, pageSize: 100000 }).then((r) => r.items as object[])} />
+          </div>
           <PaymentFilters value={vendorPaymentFilters} onChange={handleVendorPaymentFiltersChange} fixedDirection="payment" />
 
           {vendorPaymentsQuery.status === "loading" && (
@@ -366,6 +375,9 @@ function AdminPaymentsContent() {
 
           <OutstandingContractsPanel items={outstandingContracts} onAddReceipt={openOutstandingContract} />
 
+          <div className="flex justify-end">
+            <ExportExcelButton filename="customer-receipts" sheetName="Receipts" fetchRecords={() => paymentAdapter.list({ ...receiptFilters, page: 1, pageSize: 100000 }).then((r) => r.items as object[])} />
+          </div>
           <PaymentFilters value={receiptFilters} onChange={handleReceiptFiltersChange} fixedDirection="receipt" />
 
           {receiptsQuery.status === "loading" && (

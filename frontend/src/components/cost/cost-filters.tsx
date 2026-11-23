@@ -20,7 +20,7 @@ import type { ContractCategory } from "@/types/domain/contract";
  */
 export function CostFilters({ value, onChange }: { value: CostListParams; onChange: (next: CostListParams) => void }) {
   const { projects: allProjects } = useProjects();
-  const { setSelectedId } = useProjectContext();
+  const { selected: selectedProject, setSelectedId } = useProjectContext();
   return (
     <FilterBar>
       <SearchInput
@@ -43,6 +43,8 @@ export function CostFilters({ value, onChange }: { value: CostListParams; onChan
           </option>
         ))}
       </Select>
+      {/* Final Query #6: the project is chosen ONCE, in the top bar — module filters no longer ask again. */}
+      {!selectedProject && (
       <Select
         value={value.projectId ?? ""}
         onChange={(e) => {
@@ -60,6 +62,7 @@ export function CostFilters({ value, onChange }: { value: CostListParams; onChan
           </option>
         ))}
       </Select>
+      )}
     </FilterBar>
   );
 }

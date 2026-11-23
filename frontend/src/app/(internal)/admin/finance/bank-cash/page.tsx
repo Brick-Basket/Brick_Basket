@@ -1,5 +1,7 @@
 "use client";
 
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { bankTransactionAdapter } from "@/lib/api/adapters/bank-adapter";
 import { useEffect, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -90,6 +92,20 @@ function AdminBankCashContent() {
             Add Entry
           </Button>
         </PermissionGuard>
+      </div>
+
+      <div className="flex justify-end">
+
+        <ExportExcelButton
+
+          filename="bank-cash"
+
+          sheetName="Bank & Cash"
+
+          fetchRecords={() => bankTransactionAdapter.list({ ...filters, page: 1, pageSize: 100000 }).then((r) => r.items as object[])}
+
+        />
+
       </div>
 
       <BankTransactionFilters value={filters} onChange={handleFiltersChange} />

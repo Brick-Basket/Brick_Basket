@@ -104,6 +104,7 @@ export function CustomerDetail({ customerId, onEdit }: { customerId: string; onE
 
           <div className="flex flex-wrap gap-2">
             <Badge variant={customer.leadId ? "brand" : "neutral"}>{customer.leadId ? "From Lead" : "Direct"}</Badge>
+            {contracts.length > 0 && <Badge variant="brand">{contracts.length} contract{contracts.length === 1 ? "" : "s"} generated</Badge>}
             {payments.length > 0 && <Badge variant="success">{formatINR(totalReceived)} received</Badge>}
             {accepted.length > 0 && outstanding > 0 && <Badge variant="warning">{formatINR(outstanding)} outstanding</Badge>}
           </div>
@@ -180,6 +181,12 @@ export function CustomerDetail({ customerId, onEdit }: { customerId: string; onE
                         {c.contractNumber} — {c.title}
                       </Link>
                       <p className="text-xs text-ink-muted">{projectName(c.projectId) ?? "No project assigned"}</p>
+                      {/* Final Query #3/#12: the customer record reflects "contract generated" and what has been filed against it. */}
+                      <p className="mt-0.5 text-xs text-ink-muted">
+                        Contract generated {formatDate(c.createdAt)}
+                        {c.status === "accepted" && c.respondedAt ? ` · accepted ${formatDate(c.respondedAt)}` : ""}
+                        {` · ${documents.filter((d) => d.contractId === c.id).length} document(s) filed`}
+                      </p>
                     </div>
                     <div className="flex items-center gap-4 text-right">
                       <div>

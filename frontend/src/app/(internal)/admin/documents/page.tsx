@@ -1,5 +1,7 @@
 "use client";
 
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { documentsAdapter } from "@/lib/api/adapters/documents-adapter";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ErrorState } from "@/components/domain/error-state";
@@ -114,6 +116,9 @@ function AdminDocumentsDirectoryContent() {
         </p>
       </div>
 
+      <div className="flex justify-end">
+        <ExportExcelButton filename="documents-register" sheetName="Documents" fetchRecords={async () => { const ids = new Set(filteredContracts.map((c) => c.id)); const all = await documentsAdapter.list({ page: 1, pageSize: 100000 }); return all.items.filter((d) => ids.has(d.contractId)) as object[]; }} />
+      </div>
       <ContractDirectoryFilters value={filters} cities={cities} onChange={handleFiltersChange} />
 
       {contractsStatus === "loading" && (

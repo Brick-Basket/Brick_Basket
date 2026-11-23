@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
+import { UomSelect, UomSelectField, normalizeUom } from "@/components/ui/uom-select";
 import { LoadingSkeleton } from "@/components/domain/loading-skeleton";
 import { useGRNLinesForPicker, type GRNLinePickerOption } from "@/hooks/use-mrc";
 import type { MRCFormValues } from "@/components/mrc/mrc-form-schema";
@@ -258,12 +259,13 @@ function MRCLineItemRow({
             </div>
             <div>
               <Label htmlFor={`mrcli-uom-${index}`}>UOM</Label>
-              <Input
+              <UomSelectField
+                control={control}
+                register={register}
+                name={`lines.${index}.uom`}
                 id={`mrcli-uom-${index}`}
                 className="mt-1.5"
-                placeholder="each"
                 invalid={!!rowErrors?.uom}
-                {...register(`lines.${index}.uom`)}
               />
               {rowErrors?.uom && <p className="mt-1 text-xs text-error">{rowErrors.uom.message}</p>}
             </div>

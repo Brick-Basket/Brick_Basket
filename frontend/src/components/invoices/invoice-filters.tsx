@@ -1,5 +1,6 @@
 "use client";
 
+import { useProjectContext } from "@/components/providers/project-provider";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { FilterBar } from "@/components/domain/filter-bar";
@@ -8,6 +9,7 @@ import type { InvoiceListParams } from "@/lib/api/adapters/invoices-adapter";
 
 /** Search + project filter for the Invoices tab, mirroring `ACEFilters`. */
 export function InvoiceFilters({ value, onChange }: { value: InvoiceListParams; onChange: (next: InvoiceListParams) => void }) {
+  const { selected: selectedProject } = useProjectContext();
   const { projects: allProjects } = useProjects();
   return (
     <FilterBar>
@@ -18,6 +20,8 @@ export function InvoiceFilters({ value, onChange }: { value: InvoiceListParams; 
         className="w-full sm:w-64"
         aria-label="Search invoices"
       />
+      {/* Final Query #6: the project is chosen ONCE, in the top bar — module filters no longer ask again. */}
+      {!selectedProject && (
       <Select
         value={value.projectId ?? ""}
         onChange={(e) => onChange({ ...value, projectId: e.target.value || undefined, page: 1 })}
@@ -31,6 +35,7 @@ export function InvoiceFilters({ value, onChange }: { value: InvoiceListParams; 
           </option>
         ))}
       </Select>
+      )}
     </FilterBar>
   );
 }

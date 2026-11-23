@@ -1,5 +1,7 @@
 "use client";
 
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { taxRecordsAdapter } from "@/lib/api/adapters/tax-records-adapter";
 import { useEffect, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -110,6 +112,20 @@ function AdminTaxesContent() {
           </div>
         </div>
       )}
+
+      <div className="flex justify-end">
+
+        <ExportExcelButton
+
+          filename="taxes"
+
+          sheetName="Taxes"
+
+          fetchRecords={() => taxRecordsAdapter.list({ ...filters, page: 1, pageSize: 100000 }).then((r) => r.items as object[])}
+
+        />
+
+      </div>
 
       <TaxRecordFilters value={filters} onChange={handleFiltersChange} />
 

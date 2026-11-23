@@ -21,7 +21,7 @@ import type { ContractCategory } from "@/types/domain/contract";
  */
 export function ACEFilters({ value, onChange }: { value: ACEListParams; onChange: (next: ACEListParams) => void }) {
   const { projects: allProjects } = useProjects();
-  const { setSelectedId } = useProjectContext();
+  const { selected: selectedProject, setSelectedId } = useProjectContext();
   return (
     <FilterBar>
       <SearchInput
@@ -44,6 +44,8 @@ export function ACEFilters({ value, onChange }: { value: ACEListParams; onChange
           </option>
         ))}
       </Select>
+      {/* Final Query #6: the project is chosen ONCE, in the top bar — module filters no longer ask again. */}
+      {!selectedProject && (
       <Select
         value={value.projectId ?? ""}
         onChange={(e) => {
@@ -61,6 +63,7 @@ export function ACEFilters({ value, onChange }: { value: ACEListParams; onChange
           </option>
         ))}
       </Select>
+      )}
     </FilterBar>
   );
 }

@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { useSession } from "@/components/providers/auth-provider";
 import { useCreateSiteUpdate } from "@/hooks/use-site-updates";
 import { useProjects } from "@/hooks/use-projects";
+import { useProjectContext } from "@/components/providers/project-provider";
 import { formatBytes } from "@/lib/utils/format";
 import type { SiteUpdate } from "@/types/domain/site-update";
 
@@ -105,6 +106,8 @@ export function SiteUpdateUploadForm({
   const { session } = useSession();
   const { submit, status, error } = useCreateSiteUpdate();
   const { projects: allProjects } = useProjects();
+  // Final Query #6: the project is chosen once (top bar) — new records default to it and cannot be filed against another.
+  const { selected: selectedProject } = useProjectContext();
   const [files, setFiles] = useState<File[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
 
@@ -115,7 +118,7 @@ export function SiteUpdateUploadForm({
   } = useForm<UploadFormValues>({
     resolver: zodResolver(uploadSchema),
     defaultValues: {
-      projectId: defaultProjectId ?? "",
+      projectId: defaultProjectId ?? selectedProject?.id ?? "",
       updateDate: todayIso(),
       remarks: "",
       relatedWorkItem: "",
@@ -211,8 +214,8 @@ export function SiteUpdateUploadForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Project" htmlFor="supd-project" required error={errors.projectId?.message}>
           <Select id="supd-project" invalid={!!errors.projectId} {...register("projectId")}>
-            <option value="">Select a project…</option>
-            {allProjects.map((p) => (
+            {!(selectedProject) && <option value="">Select a project…</option>}
+            {(selectedProject ? allProjects.filter((q) => q.id === selectedProject.id) : allProjects).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>

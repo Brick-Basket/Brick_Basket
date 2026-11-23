@@ -19,7 +19,7 @@ import { ACEForm } from "@/components/ace/ace-form";
 import { CONTRACT_CATEGORY_CONFIG } from "@/components/contracts/contract-category-config";
 import { ACE_UOM_CONFIG } from "@/components/ace/ace-uom-config";
 import { aceAdapter } from "@/lib/api/adapters/ace-adapter";
-import { downloadCsv } from "@/lib/utils/export-csv";
+import { downloadXlsx } from "@/lib/utils/export-xlsx";
 import type { ACEItem } from "@/types/domain/ace-item";
 import type { ACEListParams } from "@/lib/api/adapters/ace-adapter";
 
@@ -117,10 +117,8 @@ function AdminACEContent() {
 
   /**
    * Exports every ACE item matching the *current* search/category/project
-   * filters — not just the 10 shown on this page — as a `.csv` (opens
-   * directly in Excel/Google Sheets/Numbers, no import step; same
-   * no-dependency approach as the public Cost Estimator's "Excel" download,
-   * see `docs/OPEN_QUESTIONS.md` #77). `Rate`, `Quantity`, and `Amount`
+   * filters — not just the 10 shown on this page — as a real `.xlsx` (Final Query #10;
+   * dependency-free writer in `lib/utils/export-xlsx.ts`). `Rate`, `Quantity`, and `Amount`
    * are all exported as bare numbers (not display strings like "₹X / UOM")
    * with `UOM` in its own column, so a spreadsheet can actually treat them
    * as numbers. Summing `Rate` across categories is still the exporter's
@@ -146,7 +144,7 @@ function AdminACEContent() {
         item.quantity,
         item.rate * item.quantity,
       ]);
-      downloadCsv(`brickbasket-ace-rates-${new Date().toISOString().slice(0, 10)}`, [header, ...rows]);
+      downloadXlsx(`brickbasket-ace-rates-${new Date().toISOString().slice(0, 10)}`, [header, ...rows], "ACE Rates");
     } finally {
       setExporting(false);
     }
@@ -172,7 +170,7 @@ function AdminACEContent() {
           </Button>
           <Button variant="outline" size="sm" onClick={handleExport} disabled={exporting || !result || result.total === 0}>
             <Download className="h-4 w-4" aria-hidden />
-            {exporting ? "Exporting…" : "Export"}
+            {exporting ? "Exporting…" : "Export to Excel"}
           </Button>
           <PermissionGuard permission="ace:write">
             <Button onClick={() => setShowForm(true)}>

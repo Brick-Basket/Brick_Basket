@@ -1,5 +1,7 @@
 "use client";
 
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { gstrAdapter } from "@/lib/api/adapters/gstr-adapter";
 import { useEffect, useRef, useState } from "react";
 import { ArrowDownToLine, ArrowUpFromLine, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -136,6 +138,20 @@ function AdminGSTRContent() {
           </div>
         </div>
       )}
+
+      <div className="flex justify-end">
+
+        <ExportExcelButton
+
+          filename="gstr-entries"
+
+          sheetName="GSTR"
+
+          fetchRecords={() => gstrAdapter.list({ ...activeFilters, page: 1, pageSize: 100000 }).then((r) => r.items as object[])}
+
+        />
+
+      </div>
 
       <GSTRFilters value={activeFilters} onChange={handleFiltersChange} />
 

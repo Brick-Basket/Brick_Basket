@@ -12,6 +12,7 @@ import { FormField } from "@/components/ui/form-field";
 import { useSession } from "@/components/providers/auth-provider";
 import { useCreateACEItem, useUpdateACEItem } from "@/hooks/use-ace";
 import { useProjects } from "@/hooks/use-projects";
+import { useProjectContext } from "@/components/providers/project-provider";
 import { CONTRACT_CATEGORY_CONFIG, CONTRACT_CATEGORY_ORDER } from "@/components/contracts/contract-category-config";
 import { ACE_UOM_CONFIG, ACE_UOM_ORDER } from "@/components/ace/ace-uom-config";
 import { formatINR } from "@/lib/utils/format";
@@ -51,6 +52,8 @@ export function ACEForm({
 }) {
   const { session } = useSession();
   const { projects } = useProjects();
+  // Final Query #6: the project is chosen once (top bar) — new records default to it and cannot be filed against another.
+  const { selected: selectedProject } = useProjectContext();
   const { submit: createItem, status: createStatus, error: createError } = useCreateACEItem();
   const { submit: updateItem, status: updateStatus, error: updateError } = useUpdateACEItem();
 
@@ -62,7 +65,7 @@ export function ACEForm({
   } = useForm<ACEFormValues>({
     resolver: zodResolver(aceFormSchema),
     defaultValues: {
-      projectId: item?.projectId ?? "",
+      projectId: item?.projectId ?? selectedProject?.id ?? "",
       category: item?.category ?? "civil",
       itemDescription: item?.itemDescription ?? "",
       uom: item?.uom ?? "kg",
@@ -100,8 +103,8 @@ export function ACEForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Project" htmlFor="ace-project" required error={errors.projectId?.message} hint={mode === "edit" ? "Can't be changed after creation." : undefined}>
           <Select id="ace-project" disabled={mode === "edit"} invalid={!!errors.projectId} {...register("projectId")}>
-            <option value="">Select a project…</option>
-            {projects.map((p) => (
+            {!(selectedProject && mode !== "edit") && <option value="">Select a project…</option>}
+            {(selectedProject && mode !== "edit" ? projects.filter((q) => q.id === selectedProject.id) : projects).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>

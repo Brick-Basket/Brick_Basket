@@ -1,5 +1,7 @@
 "use client";
 
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { scheduleAdapter } from "@/lib/api/adapters/schedule-adapter";
 import { useEffect, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -128,6 +130,20 @@ function AdminScheduleContent() {
             New Activity
           </Button>
         </PermissionGuard>
+      </div>
+
+      <div className="flex justify-end">
+
+        <ExportExcelButton
+
+          filename="schedule"
+
+          sheetName="Schedule"
+
+          fetchRecords={() => scheduleAdapter.list({ ...filters, page: 1, pageSize: 100000 }).then((r) => r.items as object[])}
+
+        />
+
       </div>
 
       <ScheduleFilters value={filters} onChange={setFilters} />

@@ -16,6 +16,7 @@ import { useInvoices } from "@/hooks/use-invoices";
 import { useContracts } from "@/hooks/use-contracts";
 import { PAYMENT_DIRECTION_CONFIG, PAYMENT_MODE_CONFIG, PAYMENT_MODE_ORDER } from "@/components/payments/payment-config";
 import { useProjects } from "@/hooks/use-projects";
+import { useProjectContext } from "@/components/providers/project-provider";
 import { useVendors } from "@/hooks/use-vendors";
 import { formatINR } from "@/lib/utils/format";
 import type { Payment, PaymentDirection } from "@/types/domain/payment";
@@ -89,6 +90,8 @@ export function PaymentForm({
   const { result: invoiceResult } = useInvoices({ pageSize: 200 });
   const { result: contractResult } = useContracts({ status: "accepted", pageSize: 200 });
   const { projects: allProjects } = useProjects();
+  // Final Query #6: the project is chosen once (top bar) — new records default to it and cannot be filed against another.
+  const { selected: selectedProject } = useProjectContext();
   const { result: vendorsResult } = useVendors({});
   const allVendors = vendorsResult?.items ?? [];
 
@@ -102,7 +105,7 @@ export function PaymentForm({
     resolver: zodResolver(paymentFormSchema),
     defaultValues: {
       direction: payment?.direction ?? lockDirectionTo ?? "payment",
-      projectId: payment?.projectId ?? prefill?.projectId ?? "",
+      projectId: payment?.projectId ?? prefill?.projectId ?? selectedProject?.id ?? "",
       invoiceId: payment?.invoiceId ?? "",
       contractId: payment?.contractId ?? prefill?.contractId ?? "",
       amount: payment?.amount ?? prefill?.amount ?? 0,
@@ -192,8 +195,8 @@ export function PaymentForm({
         </div>
         <FormField label="Project" htmlFor="payment-project" required error={errors.projectId?.message} hint={locked ? "Can't be changed after creation." : undefined}>
           <Select id="payment-project" disabled={locked} invalid={!!errors.projectId} {...register("projectId")}>
-            <option value="">Select a project…</option>
-            {allProjects.map((p) => (
+            {!(selectedProject) && <option value="">Select a project…</option>}
+            {(selectedProject ? allProjects.filter((q) => q.id === selectedProject.id) : allProjects).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
@@ -206,7 +209,7 @@ export function PaymentForm({
         <FormField label="Invoice" htmlFor="payment-invoice" required error={errors.invoiceId?.message} hint={locked ? "Can't be changed after creation." : undefined}>
           <Select id="payment-invoice" disabled={locked} invalid={!!errors.invoiceId} {...register("invoiceId")}>
             <option value="">Select an invoice…</option>
-            {(invoiceResult?.items ?? []).map((inv) => {
+            {(invoiceResult?.items ?? []).filter((inv) => !selectedProject || inv.projectId === selectedProject.id).map((inv) => {
               const vendor = allVendors.find((v) => v.id === inv.vendorId);
               return (
                 <option key={inv.id} value={inv.id}>
@@ -220,7 +223,7 @@ export function PaymentForm({
         <FormField label="Contract" htmlFor="payment-contract" required error={errors.contractId?.message} hint={locked ? "Can't be changed after creation." : "Only accepted contracts can receive a receipt."}>
           <Select id="payment-contract" disabled={locked} invalid={!!errors.contractId} {...register("contractId")}>
             <option value="">Select a contract…</option>
-            {(contractResult?.items ?? []).map((c) => (
+            {(contractResult?.items ?? []).filter((c) => !selectedProject || !c.projectId || c.projectId === selectedProject.id).map((c) => (
               <option key={c.id} value={c.id}>
                 {c.contractNumber} — {c.title}
               </option>

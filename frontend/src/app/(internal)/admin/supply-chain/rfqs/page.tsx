@@ -1,5 +1,7 @@
 "use client";
 
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { rfqAdapter } from "@/lib/api/adapters/rfq-adapter";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -83,6 +85,20 @@ function AdminRFQsContent() {
             New RFQ
           </Button>
         </PermissionGuard>
+      </div>
+
+      <div className="flex justify-end">
+
+        <ExportExcelButton
+
+          filename="rfqs"
+
+          sheetName="RFQs"
+
+          fetchRecords={() => rfqAdapter.list({ ...filters, page: 1, pageSize: 100000 }).then((r) => r.items as object[])}
+
+        />
+
       </div>
 
       <RFQFilters value={filters} onChange={handleFiltersChange} />

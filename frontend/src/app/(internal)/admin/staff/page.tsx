@@ -1,5 +1,6 @@
 "use client";
 
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
 import { useMemo, useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -96,6 +97,9 @@ function AdminStaffContent() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
+          </div>
+          <div className="flex justify-end">
+            <ExportExcelButton filename="staff" sheetName="Staff" fetchRecords={async () => filtered as object[]} />
           </div>
           <Select className="w-full max-w-[200px]" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as Role | "")}>
             <option value="">All roles</option>

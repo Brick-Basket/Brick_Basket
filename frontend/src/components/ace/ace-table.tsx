@@ -139,24 +139,60 @@ export function ACETable({
             call, see ace/page.tsx), flat mode is the real paginated view,
             so `items` here is only this page's 10 rows. Calling it a grand
             total would misreport the filtered set's actual total. */}
-        <div className="flex items-center justify-between rounded-card border-2 border-border bg-surface-muted px-4 py-3 font-semibold text-ink">
-          <span>Page Total</span>
-          <span className="tabular-nums">{formatINR(items.reduce((sum, i) => sum + itemAmount(i), 0))}</span>
-        </div>
+        {/* Final Query #4: never total across different projects — only show
+            a page total when every row on the page belongs to one project. */}
+        {new Set(items.map((i) => i.projectId)).size === 1 && (
+          <div className="flex items-center justify-between rounded-card border-2 border-border bg-surface-muted px-4 py-3 font-semibold text-ink">
+            <span>Page Total</span>
+            <span className="tabular-nums">{formatINR(items.reduce((sum, i) => sum + itemAmount(i), 0))}</span>
+          </div>
+        )}
       </div>
     );
   }
 
+  // Final Query #4: "in Accepted Cost Estimate, the cost of individual items
+  // should reflect under specific project, not as a whole." Grouped mode
+  // used to pool every project's lines into one category-grouped table with a
+  // single Grand Total across all projects when "All projects" was selected.
+  // Now each project gets its own section — heading, category groups, and its
+  // OWN project total — so item costs are only ever added up within the
+  // project they belong to, never across projects.
+  const byProject = new Map<string, ACEItem[]>();
+  for (const item of items) {
+    const bucket = byProject.get(item.projectId);
+    if (bucket) bucket.push(item);
+    else byProject.set(item.projectId, [item]);
+  }
+  const projectSections = Array.from(byProject.entries()).sort((a, b) => projectName(a[0]).localeCompare(projectName(b[0])));
+
   return (
-    <GroupedACETable
-      items={items}
-      startIndex={startIndex}
-      sortBy={sortBy}
-      sortDir={sortDir}
-      onSortChange={onSortChange}
-      onView={onView}
-      projectName={projectName}
-    />
+    <div className="flex flex-col gap-8">
+      {projectSections.map(([projectId, projectItems]) => (
+        <section key={projectId} aria-labelledby={`ace-project-${projectId}`} className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-brand-red/70 pb-2">
+            <h2 id={`ace-project-${projectId}`} className="font-heading text-lg font-semibold text-ink">
+              {projectName(projectId)}
+            </h2>
+            <p className="text-sm text-ink-muted">
+              {projectItems.length} {projectItems.length === 1 ? "item" : "items"} · project total{" "}
+              <span className="font-semibold tabular-nums text-ink">
+                {formatINR(projectItems.reduce((sum, i) => sum + itemAmount(i), 0))}
+              </span>
+            </p>
+          </div>
+          <GroupedACETable
+            items={projectItems}
+            startIndex={0}
+            sortBy={sortBy}
+            sortDir={sortDir}
+            onSortChange={onSortChange}
+            onView={onView}
+            projectName={projectName}
+          />
+        </section>
+      ))}
+    </div>
   );
 }
 
@@ -370,7 +406,7 @@ function GroupedACETable({
           <tfoot className="sticky bottom-0 border-t-2 border-border bg-surface-muted">
             <tr>
               <td colSpan={5} className="px-4 py-3 text-right font-semibold text-ink">
-                Grand Total
+                Project Total
               </td>
               <td colSpan={2} className="px-4 py-3 text-right font-semibold tabular-nums text-ink">
                 {formatINR(items.reduce((sum, i) => sum + itemAmount(i), 0))}
@@ -455,7 +491,7 @@ function GroupedACETable({
         {/* Grand total — same figure, same "every item regardless of which
             groups are collapsed" rule as the desktop tfoot above. */}
         <div className="flex items-center justify-between rounded-card border-2 border-border bg-surface-muted px-4 py-3 font-semibold text-ink">
-          <span>Grand Total</span>
+          <span>Project Total</span>
           <span className="tabular-nums">{formatINR(items.reduce((sum, i) => sum + itemAmount(i), 0))}</span>
         </div>
       </div>

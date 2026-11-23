@@ -1,5 +1,7 @@
 "use client";
 
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { paymentAdapter } from "@/lib/api/adapters/payments-adapter";
 import { Wallet } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/domain/empty-state";
@@ -55,6 +57,18 @@ function MyPaymentsContent() {
       <div>
         <h1 className="font-heading text-2xl font-semibold text-ink">Payments</h1>
         <p className="text-sm text-ink-muted">Receipts BrickBasket has recorded against your contracts.</p>
+      </div>
+
+      <div className="flex justify-end">
+        <ExportExcelButton
+          filename="my-payments"
+          sheetName="Payments"
+          fetchRecords={async () =>
+            customerId
+              ? (await paymentAdapter.list({ direction: "receipt", customerId, page: 1, pageSize: 100000, sortBy: "paymentDate", sortDir: "desc" })).items
+              : []
+          }
+        />
       </div>
 
       {status === "loading" && (

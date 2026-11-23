@@ -13,6 +13,7 @@ import { useSession } from "@/components/providers/auth-provider";
 import { useCreateStoreRequisition, useUpdateStoreRequisition } from "@/hooks/use-store-requisitions";
 import { useMaterialReceiptSummary } from "@/hooks/use-stock";
 import { useProjects } from "@/hooks/use-projects";
+import { useProjectContext } from "@/components/providers/project-provider";
 import { STOCK_MATERIAL_CONFIG, STOCK_MATERIAL_ORDER } from "@/components/stock/stock-material-config";
 import { ACE_UOM_CONFIG, ACE_UOM_ORDER } from "@/components/ace/ace-uom-config";
 import type { StoreRequisition } from "@/types/domain/store-requisition";
@@ -76,6 +77,8 @@ export function StoreRequisitionForm({
   const { submit: createRequisition, status: createStatus, error: createError } = useCreateStoreRequisition();
   const { submit: updateRequisition, status: updateStatus, error: updateError } = useUpdateStoreRequisition();
   const { projects } = useProjects();
+  // Final Query #6: the project is chosen once (top bar) — new records default to it and cannot be filed against another.
+  const { selected: selectedProject } = useProjectContext();
 
   const {
     register,
@@ -86,7 +89,7 @@ export function StoreRequisitionForm({
   } = useForm<StoreRequisitionFormValues>({
     resolver: zodResolver(storeRequisitionFormSchema),
     defaultValues: {
-      projectId: requisition?.projectId ?? "",
+      projectId: requisition?.projectId ?? selectedProject?.id ?? "",
       requestDate: requisition?.requestDate ?? new Date().toISOString().slice(0, 10),
       material: requisition?.material ?? "cement",
       otherMaterialName: requisition?.otherMaterialName ?? "",
@@ -143,8 +146,8 @@ export function StoreRequisitionForm({
           hint={mode === "edit" ? "Can't be changed after creation." : undefined}
         >
           <Select id="mr-project" disabled={mode === "edit"} invalid={!!errors.projectId} {...register("projectId")}>
-            <option value="">Select a project…</option>
-            {projects.map((p) => (
+            {!(selectedProject && mode !== "edit") && <option value="">Select a project…</option>}
+            {(selectedProject && mode !== "edit" ? projects.filter((q) => q.id === selectedProject.id) : projects).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>

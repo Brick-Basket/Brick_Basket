@@ -1,5 +1,24 @@
 # Changelog
 
+## Owner "Final Query" — 12 corrections (Leads → Contracts → Customer, per-project items, RFQ balance, traceability, GSTR, UOM, Excel, Dashboard pies)
+
+The owner's Final Query document listed 12 points. Each was implemented, type-checked (`tsc --noEmit --skipLibCheck`, clean) and driven live in the running app.
+
+1. **Lead conversion is now an explicit checkbox.** Editing a lead has a **Converted lead** checkbox; ticking it and saving runs the lead→customer conversion. (`lead-form.tsx`, `lead-detail-drawer.tsx`, `/admin/leads`.)
+2. **Converted leads move to Contracts.** Converting navigates to `/admin/contracts?converted=<leadId>`, where a new **Converted leads — contract conversion** queue (`converted-leads-queue.tsx`, `use-lead-contract-links.ts`) lists each converted lead with *Create Contract* (pre-fills customer, city, title and the lead link via `/admin/contracts/new?leadId=…&customerId=…`) or the contract's status and *View Contract*. The Leads table shows the same contract status per lead.
+3. **Customer module reflects "contract generated" and updates.** Customer page: "N contracts generated" badge and, per contract, "Contract generated <date> · accepted <date> · N document(s) filed". Every contract page (admin and customer) now ends with a **Documents** and **Site Photographs** block (`contract-progress-updates.tsx`; customers only see `visibleToCustomer` records).
+4. **Accepted Cost Estimate is per project.** Items are grouped into one section per project with a **Project Total** (flat mode shows a page total only for a single project).
+5. **RFQ shows Scope Qty and Balance for Ordering.** New columns RFQ Qty / Scope Qty / Balance for Ordering and an "Exceeds balance" badge (`use-order-balances.ts`, `rfq-comparison-table.tsx`).
+6. **Project is selected once.** With a project chosen in the top bar, per-page project filters are hidden and create forms default to / lock that project (17 filters, 15 forms; Contracts and Documents directories keep their filter because contracts and leads pre-date a project).
+7. **Payments and receipts are traceable.** `PaymentTable` gains a **Traced To** column (contract / invoice → PO) with links.
+8. **GSTR is fed from GRN.** `GSTRAdapter` derives purchase entries from every GRN not yet covered by a manual entry (taxable value from received qty × PO rate, GST per PO), labelled "Auto from GRN"; `GSTRRecord.source` (`manual` | `grn`) added.
+9. **Unit of Measurement is a dropdown** everywhere (`ui/uom-select.tsx`: contract lines, MRC lines, material requirements, DPR work items, schedule activities, wastage), using the same 11 units as ACE; legacy free-text values are normalised.
+10. **All list data downloads to Excel.** New dependency-free real `.xlsx` writer (`lib/utils/export-xlsx.ts`, bold header, frozen row, filter, numeric cells) and generic record→sheet mapper (`lib/utils/export-records.ts`: ids → names, dates, enums, computed *Line Items Total*), behind a shared `ExportExcelButton` on 25 pages (contracts, customers, leads, projects, staff, POs, vendors, GRN, MRC, requisitions, RFQs, stock, wastage, DPR, schedule, site updates, documents, GSTR, taxes, bank, fixed assets, project cost, invoices, vendor payments, receipts) plus the customer portal's Payments and Contracts. The ACE export moved from CSV to `.xlsx`. Exports honour the active filters and include all pages, not just the visible one. Verified: GRN, contracts, invoices and GSTR files download and open as valid workbooks.
+11. **Dashboard pie charts** (`dashboard-pies.tsx`, `pie-chart.tsx`, `use-dashboard-charts.ts`): Project value (total under progress → completed vs balance), Purchase (planned vs done), Supply (planned vs completed), Service (planned vs completed). They follow the top-bar project selector. Definitions are in OPEN_QUESTIONS #95.
+12. **Customer module re-checked** against the requirement (payments, progress %, photographs, contracts, documents) — gaps closed by items 2, 3 and 7 above.
+
+**Files touched (main):** `lib/utils/export-xlsx.ts`, `export-records.ts`, `components/domain/export-excel-button.tsx`, `pie-chart.tsx`, `dashboard-pies.tsx`, `components/ui/uom-select.tsx`, `hooks/use-dashboard-charts.ts`, `use-order-balances.ts`, `use-lead-contract-links.ts`, `gstr-adapter.ts`, `payment-table.tsx`, `ace-table.tsx`, `customer-detail.tsx`, plus the list pages and forms listed above.
+
 ## Cost Estimator "Print Estimate" now prints only the estimate summary (1 page, not 17)
 
 Owner report: the browser print dialog opened from the Home page Cost Estimator showed "Total: 17 pages" — the estimate summary was correct on page 1, but the rest of the one-page Home site still occupied pages after it.
