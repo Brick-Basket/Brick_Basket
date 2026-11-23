@@ -2,7 +2,7 @@
 
 import { ExportExcelButton } from "@/components/domain/export-excel-button";
 import { leadsAdapter } from "@/lib/api/adapters/leads-adapter";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LayoutGrid, Plus, Table as TableIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -60,6 +60,14 @@ function LeadsPageContent() {
   });
   const [formState, setFormState] = useState<{ mode: "create" | "edit"; lead?: Lead } | null>(null);
   const [detailLeadId, setDetailLeadId] = useState<string | null>(null);
+  // Deep link (OPEN_QUESTIONS #90/#94b): `/admin/leads?leadId=<id>` — used by the
+  // Customer page's "Originating Lead" link — opens that lead's detail drawer.
+  // Read from window.location once on mount (no useSearchParams, which would
+  // force a Suspense boundary for static builds).
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("leadId");
+    if (id) setDetailLeadId(id);
+  }, []);
   const [busyLeadId, setBusyLeadId] = useState<string | null>(null);
   const [convertingLead, setConvertingLead] = useState<Lead | null>(null);
   const router = useRouter();

@@ -2,6 +2,7 @@ import type { Contract, ContractStatus, CreateContractInput, UpdateContractInput
 import type { ContractAuditEntry } from "@/types/domain/contract-audit";
 import { mockContracts } from "@/data/mock/contracts";
 import { mockContractAudit } from "@/data/mock/contract-audit";
+import { projectsAdapter } from "@/lib/api/adapters/projects-adapter";
 
 /**
  * Adapter boundary for the Contract module. Components/hooks depend on
@@ -32,6 +33,8 @@ export interface ContractListParams {
    * can follow the shared Global Project Selector like the rest of the app.
    */
   projectId?: string;
+  /** With `projectId`: also keep contracts not yet linked to any project — a draft/accepted contract predates its Project, so it must not vanish while one is selected. */
+  includeUnassigned?: boolean;
   sortBy?: "createdAt" | "updatedAt" | "status" | "title";
   sortDir?: "asc" | "desc";
   page?: number;
@@ -97,7 +100,8 @@ class MockContractsAdapter implements ContractsAdapter {
     let items = [...this.contracts];
 
     if (params.customerId) items = items.filter((c) => c.customerId === params.customerId);
-    if (params.projectId) items = items.filter((c) => c.projectId === params.projectId);
+    if (params.projectId)
+      items = items.filter((c) => c.projectId === params.projectId || (params.includeUnassigned && !c.projectId));
     if (params.status) items = items.filter((c) => c.status === params.status);
     if (params.search) {
       const q = params.search.trim().toLowerCase();
@@ -242,8 +246,25 @@ class MockContractsAdapter implements ContractsAdapter {
     if (contract.status !== "sent_for_acceptance") {
       throw new Error("This contract is not currently awaiting your response.");
     }
+    // Owner Final Query follow-up (OPEN_QUESTIONS #98): an accepted contract
+    // with no Project yet gets one created automatically, so the accepted
+    // work always has a project to run Schedule/DPR/ACE/GRN against. Contracts
+    // that already carry a projectId are left untouched.
+    let projectId = contract.projectId;
+    if (decision === "accepted" && !projectId) {
+      const project = await projectsAdapter.create(
+        {
+          name: contract.title,
+          location: [contract.city, contract.state].filter(Boolean).join(", ") || "—",
+          customerId: contract.customerId,
+        },
+        { id: actor.id, name: actor.name },
+      );
+      projectId = project.id;
+    }
     const updated: Contract = {
       ...contract,
+      ...(projectId ? { projectId } : {}),
       status: decision,
       respondedAt: new Date().toISOString(),
       declineReason: decision === "declined" ? declineReason ?? null : null,
@@ -254,7 +275,7 @@ class MockContractsAdapter implements ContractsAdapter {
       id,
       decision,
       decision === "accepted"
-        ? `Accepted by ${actor.name}.`
+        ? `Accepted by ${actor.name}.${projectId && !contract.projectId ? " Project created automatically." : ""}`
         : `Declined by ${actor.name}${declineReason ? `: ${declineReason}` : "."}`,
       actor,
     );

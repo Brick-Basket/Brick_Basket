@@ -56,7 +56,7 @@ export interface GSTRRecord {
    * the GSTR page. A manual purchase record for the same `grnId` replaces the
    * auto-generated one.
    */
-  source?: "manual" | "grn";
+  source?: "manual" | "grn" | "receipt";
   createdAt: string;
   updatedAt: string;
 }

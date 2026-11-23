@@ -4,6 +4,16 @@ import { grnAdapter } from "@/lib/api/adapters/grn-adapter";
 import { contractsAdapter } from "@/lib/api/adapters/contracts-adapter";
 import { purchaseOrdersAdapter } from "@/lib/api/adapters/purchase-orders-adapter";
 import { vendorsAdapter } from "@/lib/api/adapters/vendors-adapter";
+import { paymentAdapter } from "@/lib/api/adapters/payments-adapter";
+
+/**
+ * GST rate assumed when deriving a SALES row from a customer receipt
+ * (OPEN_QUESTIONS #96). Receipts carry no tax split, so the receipt amount is
+ * treated as GST-inclusive at this single rate: taxable = amount / (1 + rate).
+ * 18% is the standard works-contract rate — a frontend assumption, not an owner
+ * figure; finance corrects any row by editing it.
+ */
+export const SALES_GST_PERCENT = 18;
 
 /**
  * Adapter boundary for GSTR Financial Reporting (Part 17). Components/
@@ -99,9 +109,51 @@ class MockGSTRAdapter implements GSTRAdapter {
     return out;
   }
 
+  /**
+   * Final-Query follow-up (OPEN_QUESTIONS #96): every customer RECEIPT against
+   * an accepted contract produces a sales GSTR row automatically (period =
+   * receipt month, GST-inclusive split at `SALES_GST_PERCENT`, GSTIN left blank
+   * — the customer master has none). A manual sales record for the same
+   * contract + period takes precedence over the generated one.
+   */
+  private async deriveFromReceipts(): Promise<GSTRRecord[]> {
+    const covered = new Set(
+      this.items.filter((i) => i.type === "sales" && i.contractId).map((i) => `${i.contractId}|${i.period}`),
+    );
+    const receipts = (await paymentAdapter.list({ direction: "receipt", page: 1, pageSize: 100000 })).items;
+    const out: GSTRRecord[] = [];
+    for (const r of receipts) {
+      if (!r.contractId) continue;
+      const period = r.paymentDate.slice(0, 7);
+      if (covered.has(`${r.contractId}|${period}`)) continue;
+      const taxable = Math.round((r.amount / (1 + SALES_GST_PERCENT / 100)) * 100) / 100;
+      out.push({
+        id: `gstr_auto_rcpt_${r.id}`,
+        type: "sales",
+        period,
+        projectId: r.projectId,
+        contractId: r.contractId,
+        customerId: r.customerId,
+        taxableValue: taxable,
+        taxAmount: Math.round((r.amount - taxable) * 100) / 100,
+        invoiceReference: r.referenceNumber,
+        notes: `Auto-generated from customer receipt (GST ${SALES_GST_PERCENT}% assumed inclusive).`,
+        source: "receipt",
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+      });
+    }
+    return out;
+  }
+
+  private async deriveAll(): Promise<GSTRRecord[]> {
+    const [a, b] = await Promise.all([this.deriveFromGRNs(), this.deriveFromReceipts()]);
+    return [...a, ...b];
+  }
+
   async list(params: GSTRListParams = {}): Promise<GSTRListResult> {
     await delay(300);
-    let items = [...this.items, ...(await this.deriveFromGRNs())];
+    let items = [...this.items, ...(await this.deriveAll())];
 
     if (params.type) items = items.filter((i) => i.type === params.type);
     if (params.projectId) items = items.filter((i) => i.projectId === params.projectId);
@@ -136,7 +188,7 @@ class MockGSTRAdapter implements GSTRAdapter {
     await delay(200);
     const manual = this.items.find((i) => i.id === id);
     if (manual) return manual;
-    return (await this.deriveFromGRNs()).find((i) => i.id === id) ?? null;
+    return (await this.deriveAll()).find((i) => i.id === id) ?? null;
   }
 
   async create(input: CreateGSTRRecordInput, _actor: GSTRActor): Promise<GSTRRecord> {
@@ -204,7 +256,7 @@ class MockGSTRAdapter implements GSTRAdapter {
     // Editing an auto-generated (GRN-derived) row "adopts" it: it becomes a
     // normal manual record for that GRN, which then suppresses the generated one.
     if (id.startsWith("gstr_auto_") && !this.items.some((i) => i.id === id)) {
-      const derived = (await this.deriveFromGRNs()).find((i) => i.id === id);
+      const derived = (await this.deriveAll()).find((i) => i.id === id);
       if (!derived) throw new Error("GSTR record not found.");
       const adopted: GSTRRecord = {
         ...derived,

@@ -349,7 +349,7 @@ function OriginatingLead({ leadId }: { leadId: string }) {
       <UserPlus className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden />
       <div className="min-w-0 flex-1">
         <p className="text-xs text-ink-muted">Originating Lead</p>
-        <Link href={ADMIN_ROUTES.leads} className="font-medium text-ink underline-offset-2 hover:text-brand-red hover:underline">
+        <Link href={`${ADMIN_ROUTES.leads}?leadId=${lead.id}`} className="font-medium text-ink underline-offset-2 hover:text-brand-red hover:underline">
           {lead.name}
         </Link>
         <p className="flex items-center gap-1 text-xs text-ink-muted">

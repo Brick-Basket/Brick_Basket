@@ -71,6 +71,11 @@ export function GSTRTable({
         return (
           <div className="flex flex-col items-start gap-1">
             <Badge variant={variant}>{label}</Badge>
+            {r.source === "receipt" && (
+              <span className="text-[11px] text-ink-muted" title="Generated automatically from the customer receipt — edit to adjust figures">
+                Auto from receipt
+              </span>
+            )}
             {r.source === "grn" && (
               <span className="text-[11px] text-ink-muted" title="Generated automatically from the GRN — edit to adjust figures">
                 Auto from GRN

@@ -100,7 +100,7 @@ function AdminDocumentsDirectoryContent() {
   }, [contractsResult]);
 
   const filteredContracts = (contractsResult?.items ?? []).filter((c) => {
-    if (filters.projectId && c.projectId !== filters.projectId) return false;
+    if (filters.projectId && c.projectId && c.projectId !== filters.projectId) return false; // contracts not yet linked to a project stay listed (they predate their Project)
     if (filters.city && c.city !== filters.city) return false;
     if (filters.contractCategory && c.contractCategory !== filters.contractCategory) return false;
     return true;

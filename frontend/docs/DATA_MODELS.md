@@ -29,7 +29,8 @@ DPR ──▶ ScheduleProgress ──▶ ProjectSchedule
 MRC ──▶ Customer (acceptance)
 Invoice / Payment ──▶ CostEntry ──▶ CostToComplete
 GRN(purchase) ──▶ GSTRRecord(type="purchase", source="grn" — derived live for GRNs with no manual entry; manual rows have source="manual")
-Contract(accepted) ──▶ GSTRRecord(type="sales") (or a manual saleDescription, no Contract)
+Contract(accepted) ──▶ GSTRRecord(type="sales") (or a manual saleDescription, no Contract); customer receipts also derive sales rows live (source="receipt", GST 18% assumed inclusive)
+Contract(accepted, no project) ──▶ Project (auto-created on acceptance, linked back via Contract.projectId)
 TaxRecord, FixedAsset — flat ledgers, optionally scoped to Project (FixedAsset also optionally to Vendor)
 CostEntry ──▶ CostToComplete(A, B)  ┐
 ACEItem ──▶ RFQLine ──▶ PurchaseOrderLineItem ──▶ CostToComplete(orderedTotal) ┴─▶ per-category row, no record of its own

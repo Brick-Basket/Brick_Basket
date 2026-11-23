@@ -1,5 +1,17 @@
 # Changelog
 
+## Self-audit pass — flagged gaps closed + end-to-end walkthrough (23 Nov 2026)
+
+After the Final Query delivery the owner asked for everything to be re-checked step by step and any flagged gap fixed. Every admin module (Dashboard → Leads → Projects → Contracts → Documents → Customers → Vendors → ACE → Requirements → RFQ → PO → GRN → MR → Stock → Wastage → MRC → Schedule → DPR → Site Updates → Project Cost → Payments → Bank → Taxes → Fixed Assets → GSTR → Cost-to-Complete) was opened in the running app: no errors, no console errors. `tsc --noEmit --skipLibCheck` clean.
+
+- **Accepted contract now creates its Project.** `ContractsAdapter.respond` creates a Project (title, city/state, customer) when a contract with no project is accepted and links it. Verified live: new contract for the portal customer → sent → accepted → the customer's Projects page shows the new project at 0%, and the admin Projects list shows it with the contract value. (OPEN_QUESTIONS #98)
+- **GSTR sales fill in from customer receipts.** Receipts against accepted contracts produce sales rows automatically ("Auto from receipt"; GST 18% assumed inclusive; a manual row for the same contract + month wins). Verified live (Modern Residence: two receipts → two sales rows with correct taxable/tax split). (#96)
+- **RFQ lines without an ACE reference** are matched to the project's ACE item by description + unit, so Scope Qty / Balance for Ordering still show. (#97)
+- **Bug found in the walkthrough — contracts vanished.** With a project selected, the Contracts list and the Documents directory hid every contract not yet linked to a project (including brand-new drafts). Both now keep unlinked contracts listed.
+- **Originating Lead deep link.** The Customer page's lead link opens that lead's detail drawer (`/admin/leads?leadId=<id>`). Verified live. (#98)
+
+Files: `contracts-adapter.ts`, `gstr-adapter.ts`, `gstr-record.ts`, `gstr-table.tsx`, `use-order-balances.ts`, `admin/contracts/page.tsx`, `admin/documents/page.tsx`, `admin/leads/page.tsx`, `customer-detail.tsx`.
+
 ## Owner "Final Query" — 12 corrections (Leads → Contracts → Customer, per-project items, RFQ balance, traceability, GSTR, UOM, Excel, Dashboard pies)
 
 The owner's Final Query document listed 12 points. Each was implemented, type-checked (`tsc --noEmit --skipLibCheck`, clean) and driven live in the running app.

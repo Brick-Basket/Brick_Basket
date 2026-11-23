@@ -49,7 +49,7 @@ function AdminContractsContent() {
     sortBy: "createdAt",
     sortDir: "desc",
   });
-  const { status, error, result, refetch } = useContracts(filters);
+  const { status, error, result, refetch } = useContracts({ ...filters, includeUnassigned: true });
   const { customers } = useCustomers();
 
   // BrickBasket "everything interconnected" connectivity fix: follow the
