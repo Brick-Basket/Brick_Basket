@@ -1,5 +1,9 @@
 # Changelog
 
+## Dashboard pies rendered black in a browser with a stale stylesheet (25 Nov 2026)
+
+Owner screenshot: all pie slices black, legend swatches invisible. Cause: slices and swatches read `var(--pie-*)` from `globals.css`; a browser still holding a cached stylesheet without those variables resolves them to nothing (fill falls back to black, swatch background to transparent). Fixed by giving every `var()` in `pie-chart.tsx` a literal fallback (`var(--pie-accent, #2a78d6)` etc.), so the pies are correct even on a stale cache; dark-mode theming still works through the variables. Verified live (blue `rgb(42,120,214)` / grey `rgb(214,207,201)`). Hard-refresh (Ctrl+Shift+R) once to also pick up the new stylesheet.
+
 ## Self-audit pass — flagged gaps closed + end-to-end walkthrough (23 Nov 2026)
 
 After the Final Query delivery the owner asked for everything to be re-checked step by step and any flagged gap fixed. Every admin module (Dashboard → Leads → Projects → Contracts → Documents → Customers → Vendors → ACE → Requirements → RFQ → PO → GRN → MR → Stock → Wastage → MRC → Schedule → DPR → Site Updates → Project Cost → Payments → Bank → Taxes → Fixed Assets → GSTR → Cost-to-Complete) was opened in the running app: no errors, no console errors. `tsc --noEmit --skipLibCheck` clean.

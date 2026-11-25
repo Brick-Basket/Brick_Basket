@@ -11,11 +11,15 @@ export interface PieSlice {
   tone: "accent" | "muted" | "over";
 }
 
+// Every var() carries a literal fallback so the slices and legend swatches never
+// render black/invisible if a stale cached stylesheet doesn't define `--pie-*`
+// yet (seen in a browser that had cached the pre-pie globals.css).
 const TONE_VAR: Record<PieSlice["tone"], string> = {
-  accent: "var(--pie-accent)",
-  muted: "var(--pie-muted)",
-  over: "var(--pie-over)",
+  accent: "var(--pie-accent, #2a78d6)",
+  muted: "var(--pie-muted, #d6cfc9)",
+  over: "var(--pie-over, #eb6834)",
 };
+const PIE_SURFACE = "var(--pie-surface, #ffffff)";
 
 /**
  * Dependency-free SVG pie (Final Query #11). Slices are separated by a 2px
@@ -68,7 +72,7 @@ export function PieChart({ title, subtitle, slices, headline }: { title: string;
               if (a.frac <= 0) return null;
               const common = {
                 fill: TONE_VAR[s.tone],
-                stroke: "var(--pie-surface)",
+                stroke: PIE_SURFACE,
                 strokeWidth: 2,
                 opacity: hover === null || hover === i ? 1 : 0.55,
                 onMouseEnter: () => setHover(i),
