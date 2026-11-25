@@ -1,5 +1,9 @@
 # Changelog
 
+## Login sometimes landed on "You don't have access to this area" (25 Nov 2026)
+
+Owner screenshot: signing in as admin ended on `/dashboard/contracts` ("Your account (admin) doesn't include a role permitted here"). Cause: the login page honours `?next=` (the page the visitor was on when they signed out or were bounced to login). When a customer signed out on a portal page and an admin then signed in, the stale `next=/dashboard/...` sent the admin into the customer portal (and the reverse for a customer after an admin session). Fix: new `src/lib/auth/safe-next.ts` (`resolveNext`) — `next` is honoured only if it is an internal path that fits the signing-in role's area (`/admin…` for staff, `/dashboard…` for customers); otherwise the role's own home is used. It also rejects `//host` and absolute URLs. Applied to both sign-in paths in `login-form.tsx` and to `register-form.tsx`. Verified live: admin signing in with `next=/dashboard/contracts` (fresh login and already-signed-in) lands on `/admin`.
+
 ## Dashboard pies rendered black in a browser with a stale stylesheet (25 Nov 2026)
 
 Owner screenshot: all pie slices black, legend swatches invisible. Cause: slices and swatches read `var(--pie-*)` from `globals.css`; a browser still holding a cached stylesheet without those variables resolves them to nothing (fill falls back to black, swatch background to transparent). Fixed by giving every `var()` in `pie-chart.tsx` a literal fallback (`var(--pie-accent, #2a78d6)` etc.), so the pies are correct even on a stale cache; dark-mode theming still works through the variables. Verified live (blue `rgb(42,120,214)` / grey `rgb(214,207,201)`). Hard-refresh (Ctrl+Shift+R) once to also pick up the new stylesheet.

@@ -8,6 +8,7 @@ import { z } from "zod";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2, AlertTriangle } from "lucide-react";
 import { useSession } from "@/components/providers/auth-provider";
+import { resolveNext } from "@/lib/auth/safe-next";
 import { demoUserDirectory } from "@/lib/auth/mock-users";
 import { ROLE_LABELS } from "@/lib/permissions/role-labels";
 import { Button } from "@/components/ui/button";
@@ -63,7 +64,7 @@ export function LoginForm() {
 
   useEffect(() => {
     if (status === "authenticated" && session) {
-      router.replace(next ?? homeForRoles(session.user.roles));
+      router.replace(resolveNext(next, session.user.roles, homeForRoles(session.user.roles)));
     }
   }, [status, session, next, router]);
 
@@ -71,7 +72,7 @@ export function LoginForm() {
     setError(null);
     try {
       const newSession = await login({ email: loginEmail, password: loginPassword });
-      router.replace(next ?? homeForRoles(newSession.user.roles));
+      router.replace(resolveNext(next, newSession.user.roles, homeForRoles(newSession.user.roles)));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
     }
