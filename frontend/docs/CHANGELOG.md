@@ -1,5 +1,24 @@
 # Changelog
 
+## Customer could not see their sent contract in the portal (25 Nov 2026)
+
+Owner report: a customer account was registered with an e-mail, a lead with the same e-mail was created and converted, a contract was sent for acceptance — yet the customer's portal showed "No contracts yet".
+
+**Root cause.** Every portal page scoped its data with `record.customerId === session.user.id`. That only held for the fixed demo customer, whose login id was deliberately set equal to its Customer id. A self-registered login has an id like `u_reg_…`, while converting a lead creates a Customer `cust_…` — the two never matched, so the contract (and payments, MRCs, projects, notifications, search results) were filtered out. Compounding gaps found while tracing it: the project switcher also showed *every customer-less project* to customers; the Profile page used the login id; a duplicate Customer could be created for the same e-mail; the portal gave no hint when an account had no Customer record; staff could not tell whether a customer could even sign in; and all demo records (leads, customers, contracts, projects) vanished on reload while registered logins persisted.
+
+**Fix.**
+
+- **Identity link by e-mail.** New `lib/auth/customer-identity.ts` resolves the signed-in user to a Customer by e-mail (trimmed, case-insensitive). `useCustomerId()` / new `useCustomerLink()` return the resolved Customer id (still the "no session" sentinel while loading or unlinked, so lists can never fall through to "show everything"). Used by Contracts, MRC, Payments, Projects, Documents, Dashboard, the contract/MRC detail ownership checks (now a skeleton while resolving instead of a "no access" flash), Profile, Global Search and Notifications.
+- **Project switcher** no longer lists projects that have no customer.
+- **"Account not linked" notice** on every portal page when no Customer has the user's e-mail, naming the e-mail they are signed in with.
+- **No duplicate customers.** `CustomersAdapter.findByEmail`; direct create rejects an existing e-mail; lead conversion re-uses the existing Customer instead of creating a second one.
+- **Admin visibility.** Customer page shows a **Portal login active / Not registered on portal** badge; the Send-for-acceptance dialog warns when the customer has not registered with that e-mail.
+- **Demo data survives reload and works across tabs.** `adapters/persisted-state.ts` mirrors leads, lead activities, customers, contracts + audit, projects + progress log to `localStorage` (`brickbasket.demo.*`), with a seed fingerprint so changed fixtures discard stale copies. A **Reset demo data** link on the login page clears them.
+
+Verified live with the owner's exact flow: register `Test.Buyer@Example.com` (notice shown, nothing linked) → admin creates lead `test.buyer@example.com` → convert → create contract → send → hard reload (contract persists) → sign in as the customer → contract listed "Awaiting your response", opens, Accept works, project "Home construction" appears under My Projects, global search finds the contract number. `tsc --noEmit` clean.
+
+Files: `customer-identity.ts` (new), `use-customer-id.ts`, `use-portal-login.ts` (new), `persisted-state.ts` (new), `customer-link-notice.tsx` (new), `portal-login-badge.tsx` (new), `project-provider.tsx`, `profile/page.tsx`, `global-search-config.ts`, `notifications-adapter.ts`, `customers-adapter.ts`, `contracts-adapter.ts`, `leads-adapter.ts`, `projects-adapter.ts`, `use-leads.ts`, `contract-detail.tsx`, `mrc-detail.tsx`, `customer-detail.tsx`, `login-form.tsx`, portal `layout.tsx`.
+
 ## Login sometimes landed on "You don't have access to this area" (25 Nov 2026)
 
 Owner screenshot: signing in as admin ended on `/dashboard/contracts` ("Your account (admin) doesn't include a role permitted here"). Cause: the login page honours `?next=` (the page the visitor was on when they signed out or were bounced to login). When a customer signed out on a portal page and an admin then signed in, the stale `next=/dashboard/...` sent the admin into the customer portal (and the reverse for a customer after an admin session). Fix: new `src/lib/auth/safe-next.ts` (`resolveNext`) — `next` is honoured only if it is an internal path that fits the signing-in role's area (`/admin…` for staff, `/dashboard…` for customers); otherwise the role's own home is used. It also rejects `//host` and absolute URLs. Applied to both sign-in paths in `login-form.tsx` and to `register-form.tsx`. Verified live: admin signing in with `next=/dashboard/contracts` (fresh login and already-signed-in) lands on `/admin`.

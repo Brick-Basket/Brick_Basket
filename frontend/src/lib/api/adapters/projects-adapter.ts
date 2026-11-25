@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { CreateProjectInput, Project, UpdateProjectInput } from "@/types/domain/project";
 import type { ProjectProgressLogEntry } from "@/types/domain/project-progress-log";
 import { mockProjects } from "@/data/mock/projects";
@@ -67,8 +68,20 @@ export interface ProjectsAdapter {
 }
 
 class MockProjectsAdapter implements ProjectsAdapter {
-  private projects: Project[] = [...mockProjects];
-  private progressLog: ProjectProgressLogEntry[] = [];
+  private _projects = persisted<Project>("projects.projects", mockProjects);
+  private get projects(): Project[] {
+    return this._projects.get();
+  }
+  private set projects(v: Project[]) {
+    this._projects.set(v);
+  }
+  private _progressLog = persisted<ProjectProgressLogEntry>("projects.progressLog", []);
+  private get progressLog(): ProjectProgressLogEntry[] {
+    return this._progressLog.get();
+  }
+  private set progressLog(v: ProjectProgressLogEntry[]) {
+    this._progressLog.set(v);
+  }
 
   async list(params: { customerId?: string } = {}): Promise<Project[]> {
     await delay(150);

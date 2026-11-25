@@ -1,5 +1,6 @@
 "use client";
 
+import { useCustomerLink } from "@/hooks/use-customer-id";
 import * as React from "react";
 import type { Project } from "@/types/domain/project";
 import { useSession } from "@/components/providers/auth-provider";
@@ -50,14 +51,18 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
   // project" fallback) before the restore has had its turn.
   const [restoredFromStorage, setRestoredFromStorage] = React.useState(false);
   const { projects: allProjects, status: projectsStatus } = useProjects();
+  const { customerId } = useCustomerLink();
 
   const projects = React.useMemo(() => {
     if (!session) return [];
     if (session.user.roles.includes("customer")) {
-      return allProjects.filter((p) => p.customerId === session.user.id || !p.customerId);
+      // Match on the resolved Customer record (by e-mail), not the login id —
+      // and never include customer-less projects: they belong to nobody yet,
+      // so showing them leaked other people's work into a customer's portal.
+      return allProjects.filter((p) => !!p.customerId && p.customerId === customerId);
     }
     return allProjects;
-  }, [session, allProjects]);
+  }, [session, allProjects, customerId]);
 
   // One-time restore per signed-in user. Re-runs if `session.user.id`
   // changes (a different account signs in on the same browser), so the

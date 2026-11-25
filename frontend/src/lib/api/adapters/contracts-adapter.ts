@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { Contract, ContractStatus, CreateContractInput, UpdateContractInput } from "@/types/domain/contract";
 import type { ContractAuditEntry } from "@/types/domain/contract-audit";
 import { mockContracts } from "@/data/mock/contracts";
@@ -72,8 +73,20 @@ export interface ContractsAdapter {
  * across a full page reload — demo behavior, not backend persistence.
  */
 class MockContractsAdapter implements ContractsAdapter {
-  private contracts: Contract[] = [...mockContracts];
-  private audit: ContractAuditEntry[] = [...mockContractAudit];
+  private _contracts = persisted<Contract>("contracts.contracts", mockContracts);
+  private get contracts(): Contract[] {
+    return this._contracts.get();
+  }
+  private set contracts(v: Contract[]) {
+    this._contracts.set(v);
+  }
+  private _audit = persisted<ContractAuditEntry>("contracts.audit", mockContractAudit);
+  private get audit(): ContractAuditEntry[] {
+    return this._audit.get();
+  }
+  private set audit(v: ContractAuditEntry[]) {
+    this._audit.set(v);
+  }
   private objectUrls = new Map<string, string>();
 
   /**

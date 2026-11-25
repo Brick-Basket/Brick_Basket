@@ -1,3 +1,4 @@
+import { resolveCustomerId } from "@/lib/auth/customer-identity";
 import type { CurrentUser } from "@/lib/auth/types";
 import type { PermissionKey } from "@/lib/permissions/permissions";
 import { contractsAdapter } from "@/lib/api/adapters/contracts-adapter";
@@ -118,7 +119,8 @@ const CUSTOMER_ENTITIES: GlobalSearchEntityConfig[] = [
     key: "contract",
     permission: "contracts:read",
     async search(query, user) {
-      const { items } = await contractsAdapter.list({ search: query, customerId: user.id, pageSize: RESULT_LIMIT });
+      const customerId = (await resolveCustomerId(user)) ?? "__no_customer__";
+      const { items } = await contractsAdapter.list({ search: query, customerId, pageSize: RESULT_LIMIT });
       return items.map((c) => ({ id: c.id, entityLabel: "Contract", title: c.contractNumber, subtitle: c.title, href: `${PORTAL_ROUTES.contracts}/${c.id}` }));
     },
   },
@@ -126,7 +128,8 @@ const CUSTOMER_ENTITIES: GlobalSearchEntityConfig[] = [
     key: "mrc",
     permission: "mrc:read",
     async search(query, user) {
-      const { items } = await mrcAdapter.list({ search: query, customerId: user.id, pageSize: RESULT_LIMIT });
+      const customerId = (await resolveCustomerId(user)) ?? "__no_customer__";
+      const { items } = await mrcAdapter.list({ search: query, customerId, pageSize: RESULT_LIMIT });
       return items.map((mrc) => ({ id: mrc.id, entityLabel: "MRC", title: mrc.mrcNumber, href: `${PORTAL_ROUTES.mrc}/${mrc.id}` }));
     },
   },

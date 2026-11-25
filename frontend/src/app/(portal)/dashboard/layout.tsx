@@ -1,6 +1,7 @@
 import { AuthGuard } from "@/components/shell/auth-guard";
 import { ProjectProvider } from "@/components/providers/project-provider";
 import { AppShell } from "@/components/shell/app-shell";
+import { CustomerLinkNotice } from "@/components/shell/customer-link-notice";
 import { PORTAL_ROUTES } from "@/lib/constants/routes";
 
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
@@ -13,6 +14,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
           homeLabel="Portal"
           profileHref={PORTAL_ROUTES.profile}
         >
+          <CustomerLinkNotice />
           {children}
         </AppShell>
       </ProjectProvider>

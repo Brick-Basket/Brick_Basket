@@ -87,6 +87,10 @@ Every mutation hook/adapter method that records "who did this" (`createEntry(pay
 
 Concretely: it is fine for a REST adapter's function signature to keep accepting `actor` during the transition (so call sites don't all need to change at once), as long as the actual HTTP request never puts it on the wire as trusted data — either drop the parameter from the request payload entirely (the backend already knows who's calling from the session) or, if a display name is genuinely needed client-side before the response comes back, send only the session token and let the backend return the authoritative actor identity in its response.
 
+## Portal login ↔ Customer record (25 Nov 2026)
+
+A portal login's id (`u_reg_…` for self-registered accounts) is **not** the Customer id (`cust_…`). The link is the **e-mail address** (trimmed, case-insensitive): `lib/auth/customer-identity.ts` resolves it, `useCustomerLink()` exposes `{ customerId, status: "loading" | "linked" | "unlinked" }`, and `useCustomerId()` returns the resolved id (or the no-session sentinel). Never scope customer data with `session.user.id`. A real backend must put the resolved `customerId` on the session/token; see `docs/OPEN_QUESTIONS.md` #100.
+
 ## Open items
 
 See `docs/OPEN_QUESTIONS.md` #7 (session/token model) — new items from this part:

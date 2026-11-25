@@ -190,15 +190,22 @@ export function useConvertLeadToCustomer() {
     setStatus("loading");
     setError(null);
     try {
-      const customer = await customersAdapter.create(
-        {
-          name: lead.name,
-          email: lead.email,
-          phone: lead.phone,
-          leadId: lead.id,
-        },
-        actor,
-      );
+      // Re-use an existing Customer with the same e-mail instead of creating
+      // a duplicate (e.g. the person was already added directly, or a previous
+      // conversion half-failed) — a duplicate would split their contracts
+      // across two records and one of them would never reach their portal.
+      const existing = await customersAdapter.findByEmail(lead.email);
+      const customer =
+        existing ??
+        (await customersAdapter.create(
+          {
+            name: lead.name,
+            email: lead.email,
+            phone: lead.phone,
+            leadId: lead.id,
+          },
+          actor,
+        ));
       await leadsAdapter.transition(lead.id, "converted");
       setStatus("success");
       return customer;

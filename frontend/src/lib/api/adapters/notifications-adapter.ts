@@ -1,3 +1,4 @@
+import { resolveCustomerId } from "@/lib/auth/customer-identity";
 import type { AppNotification } from "@/types/domain/notification";
 import type { CurrentUser } from "@/lib/auth/types";
 import type { PermissionKey } from "@/lib/permissions/permissions";
@@ -144,8 +145,11 @@ class MockNotificationsAdapter implements NotificationsAdapter {
     }
 
     if (isCustomer) {
+      // Portal login id ≠ Customer record id for self-registered accounts —
+      // resolve the Customer by e-mail (see lib/auth/customer-identity.ts).
+      const customerId = (await resolveCustomerId(user)) ?? "__no_customer__";
       if (has("contracts:accept")) {
-        const { items } = await contractsAdapter.list({ customerId: user.id, status: "sent_for_acceptance", pageSize: LARGE_PAGE });
+        const { items } = await contractsAdapter.list({ customerId, status: "sent_for_acceptance", pageSize: LARGE_PAGE });
         for (const c of items) {
           notifications.push({
             id: `contract:${c.id}`,
@@ -158,7 +162,7 @@ class MockNotificationsAdapter implements NotificationsAdapter {
         }
       }
       if (has("mrc:accept")) {
-        const { items } = await mrcAdapter.list({ customerId: user.id, status: "issued", pageSize: LARGE_PAGE });
+        const { items } = await mrcAdapter.list({ customerId, status: "issued", pageSize: LARGE_PAGE });
         for (const m of items) {
           notifications.push({
             id: `mrc:${m.id}`,
@@ -176,7 +180,7 @@ class MockNotificationsAdapter implements NotificationsAdapter {
       // are shaped as "latest per project" rather than a status test.
       // `myProjects` is shared by the Site Update and Progress rules below,
       // so it's fetched once regardless of which permissions this user holds.
-      const myProjects = await projectsAdapter.list({ customerId: user.id });
+      const myProjects = await projectsAdapter.list({ customerId });
 
       if (has("site_updates:read") && myProjects.length > 0) {
         const { items } = await siteUpdatesAdapter.list({ visibleToCustomer: true, pageSize: LARGE_PAGE });
@@ -199,7 +203,7 @@ class MockNotificationsAdapter implements NotificationsAdapter {
       if (has("finance:read")) {
         const { items } = await paymentAdapter.list({
           direction: "receipt",
-          customerId: user.id,
+          customerId,
           sortBy: "paymentDate",
           sortDir: "desc",
           pageSize: 1,

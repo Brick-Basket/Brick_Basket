@@ -14,7 +14,8 @@ import { LoadingSkeleton } from "@/components/domain/loading-skeleton";
 import { ConfirmationDialog } from "@/components/domain/confirmation-dialog";
 import { PermissionGuard } from "@/components/shell/permission-guard";
 import { useSession } from "@/components/providers/auth-provider";
-import { useCustomerId } from "@/hooks/use-customer-id";
+import { useCustomerLink } from "@/hooks/use-customer-id";
+import { usePortalLogin } from "@/hooks/use-portal-login";
 import { useContract, useRespondToContract, useSendContractForAcceptance, useWithdrawContract } from "@/hooks/use-contracts";
 import { contractsAdapter } from "@/lib/api/adapters/contracts-adapter";
 import { ContractStatusTimeline } from "@/components/contracts/contract-status-timeline";
@@ -48,7 +49,8 @@ export function ContractDetail({
   onEdit?: () => void;
 }) {
   const { session } = useSession();
-  const customerId = useCustomerId();
+  const { customerId, status: linkStatus } = useCustomerLink();
+  const portalLogin = usePortalLogin(customer?.email);
   const { status, error, contract, audit, refetch } = useContract(contractId);
   const { submit: sendForAcceptance, status: sendStatus, error: sendError } = useSendContractForAcceptance();
   const { submit: withdraw, status: withdrawStatus, error: withdrawError } = useWithdrawContract();
@@ -85,6 +87,11 @@ export function ContractDetail({
   // has to happen here, the same way `useCustomerId()`'s sentinel already
   // protects the list hooks. Scoped to `perspective === "customer"` only;
   // the admin surface intentionally has no such restriction.
+  // While the Customer record for this login is still being resolved (by e-mail),
+  // show a skeleton rather than flashing "no access".
+  if (perspective === "customer" && linkStatus === "loading") {
+    return <LoadingSkeleton className="h-64 w-full" />;
+  }
   if (perspective === "customer" && contract.customerId !== customerId) {
     return <ErrorState variant="forbidden" title="You don't have access to this contract" />;
   }
@@ -355,7 +362,12 @@ export function ContractDetail({
         onClose={() => setConfirmSend(false)}
         onConfirm={handleSend}
         title="Send for acceptance?"
-        description="The customer will be able to review and accept or decline this contract. You won't be able to edit it while it's out for review — use Withdraw to Draft first if you need to."
+        description={
+          "The customer will be able to review and accept or decline this contract. You won't be able to edit it while it's out for review — use Withdraw to Draft first if you need to." +
+          (customer && portalLogin === false
+            ? ` Heads-up: ${customer.name} has not registered on the portal with ${customer.email} yet, so they won't see this contract until they sign up (or sign in) with that exact e-mail.`
+            : "")
+        }
         confirmLabel="Send"
         loading={sendStatus === "loading"}
         error={sendError}

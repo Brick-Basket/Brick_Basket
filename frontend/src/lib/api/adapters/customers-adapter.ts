@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { Customer, CreateCustomerInput, UpdateCustomerInput } from "@/types/domain/customer";
 import { mockCustomers } from "@/data/mock/customers";
 
@@ -49,12 +50,20 @@ export interface CustomersAdapter {
   list(): Promise<Customer[]>;
   listPaged(params?: CustomerListParams): Promise<CustomerListResult>;
   get(id: string): Promise<Customer | null>;
+  /** Case-insensitive, trimmed e-mail lookup — the key that links a portal login to its Customer. */
+  findByEmail(email: string): Promise<Customer | null>;
   create(input: CreateCustomerInput, actor: CustomerActor): Promise<Customer>;
   update(id: string, patch: UpdateCustomerInput, actor: CustomerActor): Promise<Customer>;
 }
 
 class MockCustomersAdapter implements CustomersAdapter {
-  private customers: Customer[] = [...mockCustomers];
+  private _customers = persisted<Customer>("customers.customers", mockCustomers);
+  private get customers(): Customer[] {
+    return this._customers.get();
+  }
+  private set customers(v: Customer[]) {
+    this._customers.set(v);
+  }
 
   async list(): Promise<Customer[]> {
     await delay(200);
@@ -92,8 +101,19 @@ class MockCustomersAdapter implements CustomersAdapter {
     return this.customers.find((c) => c.id === id) ?? null;
   }
 
+  async findByEmail(email: string): Promise<Customer | null> {
+    const key = email.trim().toLowerCase();
+    if (!key) return null;
+    return this.customers.find((c) => c.email.trim().toLowerCase() === key) ?? null;
+  }
+
   async create(input: CreateCustomerInput, _actor: CustomerActor): Promise<Customer> {
     await delay(450);
+    // One Customer per e-mail: the portal login is matched to its Customer by
+    // e-mail, so a duplicate would make "which record is mine?" ambiguous.
+    if (await this.findByEmail(input.email)) {
+      throw new Error("A customer with this e-mail address already exists. Open that customer instead of creating a duplicate.");
+    }
     const now = new Date().toISOString();
     const customer: Customer = {
       id: `cust_${Math.random().toString(36).slice(2, 10)}`,

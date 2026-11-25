@@ -1,5 +1,6 @@
 "use client";
 
+import { resetDemoData } from "@/lib/api/adapters/persisted-state";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
@@ -170,6 +171,20 @@ export function LoginForm() {
             </button>
           ))}
         </div>
+        <p className="mt-4 text-xs text-ink-muted">
+          Demo records you create (leads, customers, contracts, projects) are kept in this browser so you can switch
+          between admin and customer accounts.{" "}
+          <button
+            type="button"
+            className="font-medium text-brand-red hover:underline"
+            onClick={() => {
+              resetDemoData();
+              window.location.reload();
+            }}
+          >
+            Reset demo data
+          </button>
+        </p>
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { PortalLoginBadge } from "@/components/customers/portal-login-badge";
 import Link from "next/link";
 import { ClipboardCheck, FileText, FileSignature, Images, Pencil, UserPlus, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -93,6 +94,9 @@ export function CustomerDetail({ customerId, onEdit }: { customerId: string; onE
               <p className="text-sm text-ink-muted">
                 {customer.email} · {customer.phone}
               </p>
+              <div className="mt-2">
+                <PortalLoginBadge email={customer.email} />
+              </div>
             </div>
             <PermissionGuard permission="customers:write">
               <Button variant="outline" size="sm" onClick={onEdit}>
