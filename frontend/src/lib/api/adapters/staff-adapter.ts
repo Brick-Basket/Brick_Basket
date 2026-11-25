@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { CreateStaffMemberInput, StaffMember, UpdateStaffMemberInput } from "@/types/domain/staff";
 import { mockStaff } from "@/data/mock/staff";
 
@@ -29,7 +30,13 @@ export interface StaffAdapter {
 }
 
 class MockStaffAdapter implements StaffAdapter {
-  private staff: StaffMember[] = [...mockStaff];
+  private _staff = persisted<StaffMember>("staff.staff", mockStaff);
+  private get staff(): StaffMember[] {
+    return this._staff.get();
+  }
+  private set staff(v: StaffMember[]) {
+    this._staff.set(v);
+  }
 
   async list(): Promise<StaffMember[]> {
     await delay(200);

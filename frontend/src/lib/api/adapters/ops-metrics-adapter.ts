@@ -13,7 +13,7 @@ import { getTaxRecordStatus, getTotalOverdue } from "@/components/finance/tax-re
 import { getExecutedQuantity, getPercentComplete, getProgressState } from "@/components/schedule/schedule-progress-math";
 import { formatINR } from "@/lib/utils/format";
 import { ADMIN_ROUTES } from "@/lib/constants/routes";
-import { mockProjects } from "@/data/mock/projects";
+import { projectsAdapter } from "@/lib/api/adapters/projects-adapter";
 
 /**
  * Adapter boundary for the Ops Dashboard's (`/admin`) cross-module metric
@@ -154,7 +154,7 @@ class MockOpsMetricsAdapter implements OpsMetricsAdapter {
       // Part 18 callback — same per-project CostToCompleteAdapter.getSummary
       // loop this part's build plan named explicitly.
       let overBudgetProjects = 0;
-      for (const project of mockProjects) {
+      for (const project of await projectsAdapter.list()) {
         const summary = await costToCompleteAdapter.getSummary(project.id);
         if (summary.totalVariance < 0) overBudgetProjects += 1;
       }

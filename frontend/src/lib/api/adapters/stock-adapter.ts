@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { CreateStockEntryInput, MaterialReceiptSummary, StockEntry, StockMaterial, StockTrace, UpdateStockEntryInput } from "@/types/domain/stock-entry";
 import { mockStockEntries } from "@/data/mock/stock-entries";
 import { grnAdapter } from "@/lib/api/adapters/grn-adapter";
@@ -63,7 +64,13 @@ export interface StockAdapter {
 }
 
 class MockStockAdapter implements StockAdapter {
-  private entries: StockEntry[] = [...mockStockEntries];
+  private _entries = persisted<StockEntry>("stock.entries", mockStockEntries);
+  private get entries(): StockEntry[] {
+    return this._entries.get();
+  }
+  private set entries(v: StockEntry[]) {
+    this._entries.set(v);
+  }
 
   async list(params: StockListParams = {}): Promise<StockListResult> {
     await delay(300);

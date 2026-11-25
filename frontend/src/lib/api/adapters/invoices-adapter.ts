@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { CreateInvoiceInput, Invoice, PendingInvoiceSummary, UpdateInvoiceInput } from "@/types/domain/invoice";
 import { mockInvoices } from "@/data/mock/invoices";
 import { purchaseOrdersAdapter } from "@/lib/api/adapters/purchase-orders-adapter";
@@ -64,7 +65,13 @@ export interface InvoiceAdapter {
 }
 
 class MockInvoiceAdapter implements InvoiceAdapter {
-  private invoices: Invoice[] = [...mockInvoices];
+  private _invoices = persisted<Invoice>("invoices.invoices", mockInvoices);
+  private get invoices(): Invoice[] {
+    return this._invoices.get();
+  }
+  private set invoices(v: Invoice[]) {
+    this._invoices.set(v);
+  }
 
   async list(params: InvoiceListParams = {}): Promise<InvoiceListResult> {
     await delay(300);

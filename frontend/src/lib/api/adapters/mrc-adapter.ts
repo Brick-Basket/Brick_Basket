@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { CreateMRCInput, MRC, MRCLineItem, MRCStatus, UpdateMRCInput } from "@/types/domain/mrc";
 import { mockMRCs, mockMRCLineItems } from "@/data/mock/mrc";
 import { grnAdapter } from "@/lib/api/adapters/grn-adapter";
@@ -74,8 +75,20 @@ export interface MRCAdapter {
  * across a full page reload — demo behavior, not backend persistence.
  */
 class MockMRCAdapter implements MRCAdapter {
-  private mrcs: MRC[] = [...mockMRCs];
-  private lineItems: MRCLineItem[] = [...mockMRCLineItems];
+  private _mrcs = persisted<MRC>("mrc.mrcs", mockMRCs);
+  private get mrcs(): MRC[] {
+    return this._mrcs.get();
+  }
+  private set mrcs(v: MRC[]) {
+    this._mrcs.set(v);
+  }
+  private _lineItems = persisted<MRCLineItem>("mrc.lineItems", mockMRCLineItems);
+  private get lineItems(): MRCLineItem[] {
+    return this._lineItems.get();
+  }
+  private set lineItems(v: MRCLineItem[]) {
+    this._lineItems.set(v);
+  }
 
   async list(params: MRCListParams = {}): Promise<MRCListResult> {
     await delay(300);

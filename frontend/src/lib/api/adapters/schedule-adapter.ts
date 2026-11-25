@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type {
   CreateScheduleActivityInput,
   CreateScheduleProgressInput,
@@ -150,8 +151,20 @@ export interface ScheduleAdapter {
  * across a full page reload — demo behavior, not backend persistence.
  */
 class MockScheduleAdapter implements ScheduleAdapter {
-  private activities: ScheduleActivity[] = [...mockScheduleActivities];
-  private progress: ScheduleProgressEntry[] = [...mockScheduleProgress];
+  private _activities = persisted<ScheduleActivity>("schedule.activities", mockScheduleActivities);
+  private get activities(): ScheduleActivity[] {
+    return this._activities.get();
+  }
+  private set activities(v: ScheduleActivity[]) {
+    this._activities.set(v);
+  }
+  private _progress = persisted<ScheduleProgressEntry>("schedule.progress", mockScheduleProgress);
+  private get progress(): ScheduleProgressEntry[] {
+    return this._progress.get();
+  }
+  private set progress(v: ScheduleProgressEntry[]) {
+    this._progress.set(v);
+  }
 
   async list(params: ScheduleListParams = {}): Promise<ScheduleListResult> {
     await delay(300);

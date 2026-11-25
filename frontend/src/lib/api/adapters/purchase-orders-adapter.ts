@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { CreatePurchaseOrderInput, PurchaseOrder, PurchaseOrderLineItem, PurchaseOrderStatus, UpdatePurchaseOrderInput } from "@/types/domain/purchase-order";
 import type { Approval, ApprovalDecision } from "@/types/domain/approval";
 import type { PurchaseOrderAuditEntry } from "@/types/domain/purchase-order-audit";
@@ -83,10 +84,34 @@ export interface PurchaseOrdersAdapter {
 }
 
 class MockPurchaseOrdersAdapter implements PurchaseOrdersAdapter {
-  private purchaseOrders: PurchaseOrder[] = [...mockPurchaseOrders];
-  private lineItems: PurchaseOrderLineItem[] = [...mockPurchaseOrderLineItems];
-  private approvals: Approval[] = [...mockApprovals];
-  private audit: PurchaseOrderAuditEntry[] = [...mockPurchaseOrderAudit];
+  private _purchaseOrders = persisted<PurchaseOrder>("purchase-orders.purchaseOrders", mockPurchaseOrders);
+  private get purchaseOrders(): PurchaseOrder[] {
+    return this._purchaseOrders.get();
+  }
+  private set purchaseOrders(v: PurchaseOrder[]) {
+    this._purchaseOrders.set(v);
+  }
+  private _lineItems = persisted<PurchaseOrderLineItem>("purchase-orders.lineItems", mockPurchaseOrderLineItems);
+  private get lineItems(): PurchaseOrderLineItem[] {
+    return this._lineItems.get();
+  }
+  private set lineItems(v: PurchaseOrderLineItem[]) {
+    this._lineItems.set(v);
+  }
+  private _approvals = persisted<Approval>("purchase-orders.approvals", mockApprovals);
+  private get approvals(): Approval[] {
+    return this._approvals.get();
+  }
+  private set approvals(v: Approval[]) {
+    this._approvals.set(v);
+  }
+  private _audit = persisted<PurchaseOrderAuditEntry>("purchase-orders.audit", mockPurchaseOrderAudit);
+  private get audit(): PurchaseOrderAuditEntry[] {
+    return this._audit.get();
+  }
+  private set audit(v: PurchaseOrderAuditEntry[]) {
+    this._audit.set(v);
+  }
 
   async list(params: PurchaseOrderListParams = {}): Promise<PurchaseOrderListResult> {
     await delay(300);

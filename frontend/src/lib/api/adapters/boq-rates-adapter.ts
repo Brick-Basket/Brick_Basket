@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { BoqRateItem, UpdateBoqRateItemInput } from "@/types/domain/boq-rate-item";
 import { mockBoqRateItems } from "@/data/mock/boq-rate-items";
 
@@ -32,7 +33,13 @@ export interface BoqRatesAdapter {
  * backend persistence, and must never be presented to the user as saved.
  */
 class MockBoqRatesAdapter implements BoqRatesAdapter {
-  private items: BoqRateItem[] = [...mockBoqRateItems];
+  private _items = persisted<BoqRateItem>("boq-rates.items", mockBoqRateItems);
+  private get items(): BoqRateItem[] {
+    return this._items.get();
+  }
+  private set items(v: BoqRateItem[]) {
+    this._items.set(v);
+  }
 
   async list(): Promise<BoqRateItem[]> {
     await delay(250);

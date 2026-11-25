@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { BroadcastNotification, CreateBroadcastInput } from "@/types/domain/broadcast";
 import { mockBroadcasts } from "@/data/mock/broadcasts";
 
@@ -26,7 +27,13 @@ export interface BroadcastAdapter {
 }
 
 class MockBroadcastAdapter implements BroadcastAdapter {
-  private broadcasts: BroadcastNotification[] = [...mockBroadcasts];
+  private _broadcasts = persisted<BroadcastNotification>("broadcast.broadcasts", mockBroadcasts);
+  private get broadcasts(): BroadcastNotification[] {
+    return this._broadcasts.get();
+  }
+  private set broadcasts(v: BroadcastNotification[]) {
+    this._broadcasts.set(v);
+  }
 
   async list(): Promise<BroadcastNotification[]> {
     await delay(200);

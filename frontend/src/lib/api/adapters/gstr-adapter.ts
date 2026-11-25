@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { CreateGSTRRecordInput, GSTRRecord, GSTRRecordType, UpdateGSTRRecordInput } from "@/types/domain/gstr-record";
 import { mockGSTRRecords } from "@/data/mock/gstr-records";
 import { grnAdapter } from "@/lib/api/adapters/grn-adapter";
@@ -65,7 +66,13 @@ export interface GSTRAdapter {
 }
 
 class MockGSTRAdapter implements GSTRAdapter {
-  private items: GSTRRecord[] = [...mockGSTRRecords];
+  private _items = persisted<GSTRRecord>("gstr.items", mockGSTRRecords);
+  private get items(): GSTRRecord[] {
+    return this._items.get();
+  }
+  private set items(v: GSTRRecord[]) {
+    this._items.set(v);
+  }
 
   /**
    * Final Query #8 ("GSTR entry data is also not getting reflected from series

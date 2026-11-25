@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type {
   CreateDPRInput,
   CreateDPRManpowerInput,
@@ -134,9 +135,27 @@ export interface DPRAdapter {
  * across a full page reload — demo behavior, not backend persistence.
  */
 class MockDPRAdapter implements DPRAdapter {
-  private dprs: DPR[] = [...mockDPRs];
-  private manpowerEntries: DPRManpowerEntry[] = [...mockDPRManpowerEntries];
-  private workItemLines: DPRWorkItemEntry[] = [...mockDPRWorkItemEntries];
+  private _dprs = persisted<DPR>("dpr.dprs", mockDPRs);
+  private get dprs(): DPR[] {
+    return this._dprs.get();
+  }
+  private set dprs(v: DPR[]) {
+    this._dprs.set(v);
+  }
+  private _manpowerEntries = persisted<DPRManpowerEntry>("dpr.manpowerEntries", mockDPRManpowerEntries);
+  private get manpowerEntries(): DPRManpowerEntry[] {
+    return this._manpowerEntries.get();
+  }
+  private set manpowerEntries(v: DPRManpowerEntry[]) {
+    this._manpowerEntries.set(v);
+  }
+  private _workItemLines = persisted<DPRWorkItemEntry>("dpr.workItemLines", mockDPRWorkItemEntries);
+  private get workItemLines(): DPRWorkItemEntry[] {
+    return this._workItemLines.get();
+  }
+  private set workItemLines(v: DPRWorkItemEntry[]) {
+    this._workItemLines.set(v);
+  }
 
   async list(params: DPRListParams = {}): Promise<DPRListResult> {
     await delay(300);

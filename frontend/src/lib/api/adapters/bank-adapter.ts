@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { BankTransaction, CreateBankTransactionInput, UpdateBankTransactionInput } from "@/types/domain/bank-transaction";
 import { mockBankTransactions } from "@/data/mock/bank-transactions";
 import { paymentAdapter } from "@/lib/api/adapters/payments-adapter";
@@ -52,7 +53,13 @@ export interface BankTransactionAdapter {
 }
 
 class MockBankTransactionAdapter implements BankTransactionAdapter {
-  private items: BankTransaction[] = [...mockBankTransactions];
+  private _items = persisted<BankTransaction>("bank.items", mockBankTransactions);
+  private get items(): BankTransaction[] {
+    return this._items.get();
+  }
+  private set items(v: BankTransaction[]) {
+    this._items.set(v);
+  }
 
   async list(params: BankTransactionListParams = {}): Promise<BankTransactionListResult> {
     await delay(300);

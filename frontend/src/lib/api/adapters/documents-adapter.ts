@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type {
   CreateDocumentInput,
   Document,
@@ -13,7 +14,6 @@ import { mockDocumentVersions } from "@/data/mock/document-versions";
 // resolve a document's contract without a real join — a real backend would
 // do this server-side (a SQL join, or by denormalizing city/category onto
 // the document row at upload time). See docs/OPEN_QUESTIONS.md.
-import { mockContracts } from "@/data/mock/contracts";
 import { contractsAdapter } from "@/lib/api/adapters/contracts-adapter";
 
 /**
@@ -87,8 +87,20 @@ export interface DocumentsAdapter {
 }
 
 class MockDocumentsAdapter implements DocumentsAdapter {
-  private documents: Document[] = [...mockDocuments];
-  private versions: DocumentVersion[] = [...mockDocumentVersions];
+  private _documents = persisted<Document>("documents.documents", mockDocuments);
+  private get documents(): Document[] {
+    return this._documents.get();
+  }
+  private set documents(v: Document[]) {
+    this._documents.set(v);
+  }
+  private _versions = persisted<DocumentVersion>("documents.versions", mockDocumentVersions);
+  private get versions(): DocumentVersion[] {
+    return this._versions.get();
+  }
+  private set versions(v: DocumentVersion[]) {
+    this._versions.set(v);
+  }
   private objectUrls = new Map<string, string>();
 
   async list(params: DocumentListParams = {}): Promise<DocumentListResult> {
@@ -109,11 +121,12 @@ class MockDocumentsAdapter implements DocumentsAdapter {
       items = items.filter((d) => contractIds.has(d.contractId));
     }
     if (params.category) items = items.filter((d) => d.category === params.category);
-    if (params.city) {
-      items = items.filter((d) => mockContracts.find((c) => c.id === d.contractId)?.city === params.city);
-    }
-    if (params.contractCategory) {
-      items = items.filter((d) => mockContracts.find((c) => c.id === d.contractId)?.contractCategory === params.contractCategory);
+    if (params.city || params.contractCategory) {
+      // Read live contracts (not the seed array) so contracts created at runtime are filterable too.
+      const { items: allContracts } = await contractsAdapter.list({ pageSize: 10000 });
+      const byId = new Map(allContracts.map((c) => [c.id, c]));
+      if (params.city) items = items.filter((d) => byId.get(d.contractId)?.city === params.city);
+      if (params.contractCategory) items = items.filter((d) => byId.get(d.contractId)?.contractCategory === params.contractCategory);
     }
     if (params.visibleToCustomer !== undefined) items = items.filter((d) => d.visibleToCustomer === params.visibleToCustomer);
     if (params.warrantyOnly) items = items.filter((d) => WARRANTY_CATEGORIES.includes(d.category));

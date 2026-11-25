@@ -1,5 +1,14 @@
 # Changelog
 
+## Demo data now saved for every module (25 Nov 2026)
+
+Follow-up to the customer-portal fix: after asking whether previous mock data was intact, the owner asked for **all** modules to keep their data across reloads. Seed files in `src/data/mock/*` are unchanged; each mock adapter now mirrors its collections to `localStorage` (`brickbasket.demo.*`) through `adapters/persisted-state.ts`, starting from the same seed.
+
+- **Added** to 24 further adapters: ACE, Bank, BOQ rates, Broadcasts, Cost, Documents (+versions), DPR (+manpower, work items), Fixed assets, GRN (+lines), GSTR, Invoices, MRC (+lines), Payments, Purchase orders (+lines, approvals, audit), Requisitions (+lines, audit), RFQ (+lines, quotes), Schedule (+progress), Site updates, Staff, Stock, Store requisitions, Tax records, Vendors (+assessments, past work, documents), Wastage. Together with Leads, Customers, Contracts and Projects, every mutable collection is now saved.
+- **Bugs closed on the way.** The Documents city / contract-category filters read the seed contract list, so contracts created at runtime were never matched; they now read live contracts. The Ops metrics "projects over estimate" loop read the seed project list; it now uses the Projects adapter.
+- **Limits.** Uploaded file bytes are not saved (mock uploads are in-session object URLs), so a reloaded record keeps its file name but has no preview. If seed record ids change in a future release, the saved copy is discarded; a seed edit that keeps ids does not invalidate it, so use **Reset demo data** on the login page after editing fixtures.
+- Verified: `tsc --noEmit` clean; live — a BOQ rate edit at `/admin/pricing-content` persisted through a hard reload; all earlier pages load without runtime errors.
+
 ## Customer could not see their sent contract in the portal (25 Nov 2026)
 
 Owner report: a customer account was registered with an e-mail, a lead with the same e-mail was created and converted, a contract was sent for acceptance — yet the customer's portal showed "No contracts yet".
