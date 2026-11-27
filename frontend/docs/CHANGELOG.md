@@ -1,5 +1,16 @@
 # Changelog
 
+## Leads table: aligned actions, no sideways scrolling (27 Nov 2026)
+
+Owner screenshots of `/admin/leads`: the right-hand actions area looked ragged — each row held a different mix of Call, Email, a wide "Contract: Sent for Acceptance" button, View Customer, Convert and Edit, so buttons started at different positions, left large empty gaps and pushed the table past the screen width (the Lead column was cut off on the left).
+
+- **Contract status is now its own column** (status badge + contract number, linking to the contract; "Create Contract" button while pending; "—" for leads not yet converted). The badge reads "Sent" for *Sent for Acceptance* (full text on hover).
+- **Actions are four fixed icon slots** — Call · Email · Edit · Convert (or View Customer once converted) — with hover tooltips and aria-labels, so the icons line up at the same position on every row regardless of lead state. Users without write permission get blank spacers, not a shifted layout.
+- **Fits the screen.** Long cities and e-mails truncate with a tooltip; Source is hidden below 1700px and Assigned To below 1536px (both remain in the lead drawer). Measured live: no horizontal scroll at 1920, 1536 and 1366px widths (the 1280px width scrolls slightly); icon x-positions identical on all rows.
+- Mobile card layout unchanged.
+
+File: `src/components/leads/lead-table.tsx`. The same fixed-slot pattern can be applied to other list pages (Contracts, Customers, Projects) if wanted.
+
 ## Staff cards show which projects a person is assigned to (27 Nov 2026)
 
 Owner request (screenshot of `/admin/staff`): "Assigned to 2 projects" gave only a count. The line is now a button that expands the card to list each assigned project — name, status badge, location and progress % — and every project links to its detail page (`/admin/projects/<id>`). Cards with no projects still read "Not assigned to any project". The list comes from the same `Project.assignedEngineerId` field the count already used, so nothing else changes; assignment is still made on the project page's "Assigned Engineer" selector.
