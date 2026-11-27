@@ -1,5 +1,15 @@
 # Changelog
 
+## Staff cards show which projects a person is assigned to (27 Nov 2026)
+
+Owner request (screenshot of `/admin/staff`): "Assigned to 2 projects" gave only a count. The line is now a button that expands the card to list each assigned project — name, status badge, location and progress % — and every project links to its detail page (`/admin/projects/<id>`). Cards with no projects still read "Not assigned to any project". The list comes from the same `Project.assignedEngineerId` field the count already used, so nothing else changes; assignment is still made on the project page's "Assigned Engineer" selector.
+
+- `StaffCard` now takes `assignedProjects: Project[]` instead of a count; `admin/staff/page.tsx` groups projects by staff id.
+- Accessible disclosure (`aria-expanded`, keyboard operable, chevron rotates).
+- Verified live: Sana Iqbal's "Assigned to 3 projects" expands to 3 linked projects, Karan Mehta's to 2; clicking one opens the project page. `tsc --noEmit` clean.
+
+Files: `src/components/staff/staff-card.tsx`, `src/app/(internal)/admin/staff/page.tsx`.
+
 ## Demo data now saved for every module (25 Nov 2026)
 
 Follow-up to the customer-portal fix: after asking whether previous mock data was intact, the owner asked for **all** modules to keep their data across reloads. Seed files in `src/data/mock/*` are unchanged; each mock adapter now mirrors its collections to `localStorage` (`brickbasket.demo.*`) through `adapters/persisted-state.ts`, starting from the same seed.

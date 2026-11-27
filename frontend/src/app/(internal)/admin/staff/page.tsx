@@ -18,6 +18,7 @@ import { StaffForm } from "@/components/staff/staff-form";
 import { STAFF_ROLES, type Role } from "@/lib/permissions/permissions";
 import { ROLE_LABELS } from "@/lib/permissions/role-labels";
 import type { StaffMember } from "@/types/domain/staff";
+import type { Project } from "@/types/domain/project";
 
 /**
  * Staff Management module (`claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap
@@ -54,13 +55,13 @@ function AdminStaffContent() {
   const { status, error, staff, refetch } = useStaffDirectory();
   const { projects } = useProjects();
 
-  const assignedCountByStaffId = useMemo(() => {
-    const counts = new Map<string, number>();
+  const assignedProjectsByStaffId = useMemo(() => {
+    const map = new Map<string, Project[]>();
     for (const project of projects) {
       if (!project.assignedEngineerId) continue;
-      counts.set(project.assignedEngineerId, (counts.get(project.assignedEngineerId) ?? 0) + 1);
+      map.set(project.assignedEngineerId, [...(map.get(project.assignedEngineerId) ?? []), project]);
     }
-    return counts;
+    return map;
   }, [projects]);
 
   const filtered = useMemo(() => {
@@ -131,7 +132,7 @@ function AdminStaffContent() {
               <StaffCard
                 key={member.id}
                 staff={member}
-                assignedProjectCount={assignedCountByStaffId.get(member.id) ?? 0}
+                assignedProjects={assignedProjectsByStaffId.get(member.id) ?? []}
                 onEdit={(s) => setFormState({ mode: "edit", staff: s })}
               />
             ))}
