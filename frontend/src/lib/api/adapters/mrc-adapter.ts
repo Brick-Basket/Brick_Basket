@@ -3,6 +3,7 @@ import type { CreateMRCInput, MRC, MRCLineItem, MRCStatus, UpdateMRCInput } from
 import { mockMRCs, mockMRCLineItems } from "@/data/mock/mrc";
 import { grnAdapter } from "@/lib/api/adapters/grn-adapter";
 import { customersAdapter } from "@/lib/api/adapters/customers-adapter";
+import { projectsAdapter } from "@/lib/api/adapters/projects-adapter";
 
 /**
  * Adapter boundary for Material Receipt Certificates (Part 12).
@@ -132,6 +133,12 @@ class MockMRCAdapter implements MRCAdapter {
     await delay(500);
     const customer = await customersAdapter.get(input.customerId);
     if (!customer) throw new Error("Select a valid customer.");
+    if (input.projectId) {
+      const project = (await projectsAdapter.list()).find((p) => p.id === input.projectId);
+      if (project?.customerId && project.customerId !== input.customerId) {
+        throw new Error("This project belongs to a different customer. Issue the certificate to the project's customer so it reaches their portal.");
+      }
+    }
     if (input.lines.length === 0) throw new Error("Add at least one material line.");
 
     const now = new Date().toISOString();

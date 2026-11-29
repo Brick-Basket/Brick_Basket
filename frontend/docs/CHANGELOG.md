@@ -1,5 +1,36 @@
 # Changelog
 
+## Interconnection audit: site updates, payments, MRCs, documents and progress all reach the customer (29 Nov 2026)
+
+Owner request (screenshot of a customer's portal): "make sure all these parts are interconnected — check that a site update uploaded shows to the customer login too — check all threads connected or not."
+
+**Method.** A fresh test customer (Thread Tester) was created and given a lead → customer → contract → accepted → auto-created project. Every action below was then done as admin in the running app, and the customer's portal was opened afterwards. A second customer (Rohan Verma) was opened to check that nothing leaks across customers.
+
+| Admin action | Customer portal result | Connected? |
+|---|---|---|
+| Contract sent and accepted | Contracts shows it as Accepted; project "Villa construction" appears in My Projects | Yes |
+| Site update posted (visible to customer ticked) | Site Updates feed shows it; Notifications and dashboard show "New site update…" | Yes |
+| Payment receipt of ₹2,50,000 recorded against the contract | Payments shows the receipt and total received; notification appears | Yes |
+| MRC created and issued | My Material Receipt Certificates lists it "Awaiting your response"; notification appears | Yes |
+| Customer accepts the MRC | Admin MRC list shows "Accepted"; the customer's notification clears | Yes |
+| Document uploaded with "Visible to customer" ticked | Documents shows it as Customer-visible | Yes |
+| Progress set to 40% from the Customer module | My Projects shows 40%; notification "progress updated to 40%" appears | Yes |
+| Admin project page | Contract value, received and outstanding amounts reflect the receipt; Documents (1) | Yes |
+| Another customer (Rohan Verma) signs in | Sees only his own Luxury Villa data — none of the above | No leakage |
+
+**One gap found and fixed — MRC could be issued to the wrong customer.** The MRC form let staff pick a customer and a project independently, so a certificate could be addressed to a customer who does not own the chosen project; it would then be invisible in the right customer's portal.
+
+- `mrc-form.tsx`: when a project is chosen, the Customer field is filled from the project's owner, with a hint ("Filled from the project — it belongs to …"), and a warning if staff change it to someone else.
+- `mrc-adapter.ts`: `create()` now refuses a customer/project mismatch with "This project belongs to a different customer. Issue the certificate to the project's customer so it reaches their portal." — so the rule also holds when a real backend replaces the mock (the backend should enforce the same check).
+
+**Observations, not changed (for the owner's decision):**
+
+- Site updates and documents are visible to the customer only when "Visible to customer" is ticked. Site updates default to ticked; documents default to unticked. This is intentional (documents can be internal) but worth confirming.
+- The Receipt form's contract dropdown lists contracts that have no project yet; such a receipt has no project label until the project exists.
+- Notifications are computed live (no read/unread state), as already documented on the Notifications page.
+
+Verified live; `tsc --noEmit` clean. Files: `src/components/mrc/mrc-form.tsx`, `src/lib/api/adapters/mrc-adapter.ts`.
+
 ## Leads table: aligned actions, no sideways scrolling (27 Nov 2026)
 
 Owner screenshots of `/admin/leads`: the right-hand actions area looked ragged — each row held a different mix of Call, Email, a wide "Contract: Sent for Acceptance" button, View Customer, Convert and Edit, so buttons started at different positions, left large empty gaps and pushed the table past the screen width (the Lead column was cut off on the left).

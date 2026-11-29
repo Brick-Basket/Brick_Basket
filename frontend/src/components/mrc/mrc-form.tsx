@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AlertTriangle, Loader2 } from "lucide-react";
@@ -108,6 +109,14 @@ export function MRCForm({
   // currently selected above — see use-mrc.ts's useGRNLinesForPicker and
   // mrc-line-items-editor.tsx's header comment for why.
   const selectedProjectId = useWatch({ control, name: "projectId" });
+  const selectedCustomerId = useWatch({ control, name: "customerId" });
+  // A project belongs to one customer — the certificate must go to that same
+  // customer or it never appears in their portal. Follow the project's owner.
+  const projectOwnerId = allProjects.find((p) => p.id === selectedProjectId)?.customerId;
+  const projectOwner = customers.find((c) => c.id === projectOwnerId);
+  useEffect(() => {
+    if (mode === "create" && projectOwnerId) setValue("customerId", projectOwnerId, { shouldValidate: true });
+  }, [mode, projectOwnerId, setValue]);
 
   const submitting = isSubmitting || createStatus === "loading" || updateStatus === "loading";
   const submitError = mode === "create" ? createError : updateError;
@@ -115,7 +124,19 @@ export function MRCForm({
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-5" noValidate>
       <div className="grid gap-4 sm:grid-cols-2">
-        <FormField label="Customer" htmlFor="mrc-customer" required error={errors.customerId?.message}>
+        <FormField
+          label="Customer"
+          htmlFor="mrc-customer"
+          required
+          error={errors.customerId?.message}
+          hint={
+            projectOwner && mode === "create"
+              ? selectedCustomerId === projectOwner.id
+                ? `Filled from the project — it belongs to ${projectOwner.name}.`
+                : `This project belongs to ${projectOwner.name}; ${projectOwner.name} won't see this certificate unless they are the customer.`
+              : undefined
+          }
+        >
           {customersStatus === "loading" ? (
             <LoadingSkeleton className="h-11 w-full" />
           ) : (
