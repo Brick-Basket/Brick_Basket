@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils/cn";
 
 /** Base shimmer block — compose into table-row/card-shaped skeletons per screen. */
 export function LoadingSkeleton({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded-md bg-surface-muted", className)} aria-hidden />;
+  return <div className={cn("animate-pulse rounded-md bg-ink/10", className)} aria-hidden />;
 }
 
 /** Full-page loading state for route-level suspense (e.g. AuthGuard's initial session check). */

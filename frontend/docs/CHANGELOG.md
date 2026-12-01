@@ -1,5 +1,24 @@
 # Changelog
 
+## Dashboard flicker: blank gap every minute removed (1 Dec 2026)
+
+**What was reported.** On the Admin dashboard the metric cards appeared, then suddenly vanished, leaving a large blank gap above "Value & progress overview", and then came back. It happened repeatedly.
+
+**Root cause.** The session provider re-reads the saved session every 60 seconds to check expiry. That always produced a brand-new session object, even though nothing had changed. The dashboard metrics and the notification list were keyed on that object, so once a minute each of them switched back to "loading", threw away the cards on screen and re-fetched. The loading placeholders were the same colour as the page background, so they were invisible: the user saw an empty gap, and everything below jumped upward and back. Reproduced live: the cards vanished at about 58 seconds and the pies heading moved from 630 px to 353 px and back.
+
+**Fixes**
+
+| Where | Change |
+|---|---|
+| `auth-provider.tsx` | The 60-second expiry check keeps the existing session object when its content is unchanged, so nothing downstream is told that "the user changed". |
+| `use-ops-metrics.ts`, `use-notifications.ts` | Keyed on the user's id instead of the session object, and refresh quietly: the loading state is shown only on the first load for a user (or after an error and retry). A refresh while data is on screen keeps the cards visible until the new data arrives. |
+| `project-provider.tsx` | The restore-selected-project effect is keyed on the user id, not the session object. |
+| `loading-skeleton.tsx` | Placeholders now use a faint ink tint (`bg-ink/10`) so they are visible on the ivory page and in dark mode, instead of matching the background. |
+
+**Checked.** Signed in as Admin, 80 seconds sampled twice a second across a full 60-second poll: no loading placeholders after first load, the pies heading stayed at one position, no console errors. `tsc --noEmit` clean. Switching to another account still shows the loading state once, as intended.
+
+Pie chart restyling remains on hold until requested.
+
 ## Pie charts: end-to-end audit, role gate added, zero-plan case fixed (1 Dec 2026)
 
 Follow-up to the entry below. The owner's team asked for confirmation that every input to the dashboard pies is connected and that no gap is left. Each source was traced from the screen back to its module, then exercised in the running app.

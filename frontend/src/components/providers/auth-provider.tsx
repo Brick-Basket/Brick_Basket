@@ -34,7 +34,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refresh = React.useCallback(() => {
     const current = authAdapter.getSession();
-    setSession(current);
+    // The expiry poll re-reads the session from storage every minute, which
+    // always yields a brand-new object. Keep the existing object when nothing
+    // changed, so every hook keyed on the session does not reload and flash
+    // its loading state once a minute.
+    setSession((prev) => (JSON.stringify(prev) === JSON.stringify(current) ? prev : current));
     setStatus(current ? "authenticated" : "unauthenticated");
   }, []);
 

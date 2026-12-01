@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { notificationsAdapter } from "@/lib/api/adapters/notifications-adapter";
 import { useSession } from "@/components/providers/auth-provider";
 import type { AppNotification } from "@/types/domain/notification";
@@ -26,26 +26,35 @@ export function useNotifications() {
   const [error, setError] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [reloadToken, setReloadToken] = useState(0);
+  const userId = session?.user?.id ?? null;
+  const userRef = useRef(session?.user);
+  userRef.current = session?.user;
+  // The 60s poll below refreshes quietly: once a list is on screen it is kept
+  // (no loading flash) until the new result arrives.
+  const loadedFor = useRef<string | null>(null);
 
   useEffect(() => {
-    const user = session?.user;
-    if (!user) {
+    const user = userRef.current;
+    if (!user || !userId) {
+      loadedFor.current = null;
       setStatus("idle");
       setNotifications([]);
       return;
     }
     let cancelled = false;
-    setStatus("loading");
+    if (loadedFor.current !== userId) setStatus("loading");
     setError(null);
     notificationsAdapter
       .getForUser(user)
       .then((result) => {
         if (cancelled) return;
         setNotifications(result);
+        loadedFor.current = userId;
         setStatus("success");
       })
       .catch((e) => {
         if (cancelled) return;
+        loadedFor.current = null;
         setStatus("error");
         setError(e instanceof Error ? e.message : "Could not load notifications. Please try again.");
       });
@@ -54,7 +63,7 @@ export function useNotifications() {
       cancelled = true;
       clearInterval(interval);
     };
-  }, [session?.user, reloadToken]);
+  }, [userId, reloadToken]);
 
   const refetch = useCallback(() => setReloadToken((t) => t + 1), []);
 

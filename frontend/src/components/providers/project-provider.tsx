@@ -67,18 +67,19 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
   // One-time restore per signed-in user. Re-runs if `session.user.id`
   // changes (a different account signs in on the same browser), so the
   // new account never inherits the previous one's stored project.
+  const sessionUserId = session?.user.id ?? null;
   React.useEffect(() => {
     setRestoredFromStorage(false);
-    if (!session) return;
+    if (!sessionUserId) return;
     try {
-      const stored = window.localStorage.getItem(storageKeyFor(session.user.id));
+      const stored = window.localStorage.getItem(storageKeyFor(sessionUserId));
       if (stored) setSelectedIdState(stored);
     } catch {
       // localStorage unavailable (private browsing, disabled storage) —
       // fall through to the ordinary "pick the first project" default below.
     }
     setRestoredFromStorage(true);
-  }, [session]);
+  }, [sessionUserId]);
 
   const setSelectedId = React.useCallback(
     (id: string) => {
