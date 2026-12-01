@@ -1,5 +1,39 @@
 # Changelog
 
+## Pie charts: end-to-end audit, role gate added, zero-plan case fixed (1 Dec 2026)
+
+Follow-up to the entry below. The owner's team asked for confirmation that every input to the dashboard pies is connected and that no gap is left. Each source was traced from the screen back to its module, then exercised in the running app.
+
+**Gaps found and fixed**
+
+| Gap | Why it mattered | Fix |
+|---|---|---|
+| The pies were shown to **every** staff role | They add up accepted-contract values, the cost estimate, GRNs, invoices and vendors. Only the Admin holds all five read permissions, yet a Site Engineer or Store person saw company-wide money totals. A real backend would also refuse those five reads for them, so the section would have shown an error. | `DashboardPies` now renders only for a role holding `contracts:read`, `ace:read`, `grn:read`, `finance:read` and `vendors:read`; otherwise it renders nothing and fetches nothing. Today that is the Admin only. |
+| A project with spending but **no planned amount** (for example invoices booked but no cost-estimate line) drew a plain full "done" pie with no warning | It read as "100% complete" instead of "spent with nothing planned" | The over-run view (orange pie, excess amount in the legend) now also applies when planned is zero and done is above zero. |
+
+**Connections confirmed, one by one**
+
+| Pie figure | Fed by | Checked how |
+|---|---|---|
+| Project value | Contracts with status Accepted | Only accepted contracts counted: 6 projects, ₹12,74,55,400 overall |
+| Completed value | GRN lines (supply vendors) + invoices of Service vendors | Overall ₹7,14,240 = GRN value; matches seed data |
+| Purchase planned / done | Cost-estimate lines (rate × quantity) / all vendor invoices | ₹82,88,100 and ₹7,55,000, matching the Cost Estimate and Invoices screens |
+| Supply / Service planned | Cost-estimate lines by their Supply/Service field | Supply ₹82,38,100, Service ₹50,000 |
+| Supply completed | GRNs | Moved correctly when the vendor changed (below) |
+| Service completed | Invoices of Service-nature vendors | Moved correctly when the vendor changed (below) |
+| Vendor nature | Vendor Management | Live test: Manek Tiles set to Service. Service completed rose 0 → ₹7,55,000 and Supply completed fell ₹7,14,240 → ₹3,36,200; Completed value became ₹10,91,200 (3,36,200 + 7,55,000); Purchase done stayed ₹7,55,000; Service showed "Over plan ₹7,05,000". The vendor was then set back to Supply and every figure returned to baseline. |
+| Individual vs overall halves | Same fetch, two scopes | Own project picker, follows the top-bar project; all-projects half unaffected by it |
+| Role visibility | Permissions | Signed in as all seven staff roles: pies appear for Admin only, with no error state for the others |
+| Refresh | Dashboard re-reads every module each time it opens | Changes made in other modules show on the next visit to the dashboard |
+
+**Left as is, flagged for the owner (Open Question #101)**
+
+- Finance (the role holds the finance permission only) does not see the pies. If the owner wants finance staff to see them, the role needs the other four read permissions, or the gate should be relaxed to finance only.
+- A service-and-supply vendor's invoices count as supply (no line-level split exists).
+- The seed data has no issued purchase order for a Service vendor, so Service completed is ₹0 in the demo until one is invoiced; this is data, not a defect.
+
+Checks: `tsc --noEmit` clean; live checks above; no console errors. Files: `src/components/domain/dashboard-pies.tsx`.
+
 ## Dashboard pie charts rebuilt to the owner's rules; individual-project and all-projects halves (1 Dec 2026)
 
 The owner replied to the pie-chart questions (Open Question #95). The charts now follow those answers exactly, replacing the earlier frontend guesses.

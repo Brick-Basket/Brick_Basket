@@ -5,12 +5,13 @@ import { ErrorState } from "@/components/domain/error-state";
 import { LoadingSkeleton } from "@/components/domain/loading-skeleton";
 import { PieChart } from "@/components/domain/pie-chart";
 import { Select } from "@/components/ui/select";
+import { usePermission } from "@/lib/permissions/use-permission";
 import { useProjectContext } from "@/components/providers/project-provider";
 import { useDashboardCharts, type DashboardCharts, type PlannedDone } from "@/hooks/use-dashboard-charts";
 import { formatINR } from "@/lib/utils/format";
 
 function plannedDoneSlices(pd: PlannedDone, doneLabel: string, remainderLabel = "Balance", overLabel = "Over plan") {
-  const over = pd.done > pd.planned && pd.planned > 0;
+  const over = pd.done > pd.planned;
   return [
     { label: doneLabel, value: pd.done, tone: over ? ("over" as const) : ("accent" as const) },
     { label: over ? overLabel : remainderLabel, value: over ? 0 : Math.max(pd.planned - pd.done, 0), tone: "muted" as const, ...(over ? { valueText: formatINR(pd.done - pd.planned) } : {}) },
@@ -63,6 +64,21 @@ function PieSet({ data }: { data: DashboardCharts }) {
  * `src/lib/utils/dashboard-charts.ts`.
  */
 export function DashboardPies() {
+  // The pies add up contracts, ACE, GRNs, invoices and vendors, so they are
+  // shown only to a role that can read all five — the same rule the backend
+  // will apply to each source call. Nothing is fetched otherwise.
+  const allowed = [
+    usePermission("contracts:read"),
+    usePermission("ace:read"),
+    usePermission("grn:read"),
+    usePermission("finance:read"),
+    usePermission("vendors:read"),
+  ].every(Boolean);
+  if (!allowed) return null;
+  return <DashboardPiesBody />;
+}
+
+function DashboardPiesBody() {
   const { projects, selected } = useProjectContext();
   const { status, error, forProject, refetch } = useDashboardCharts();
   const [pickedId, setPickedId] = useState<string | null>(selected?.id ?? null);
