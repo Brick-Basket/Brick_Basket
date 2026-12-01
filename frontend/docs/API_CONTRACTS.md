@@ -368,7 +368,7 @@ Response `200`: a single `ACEItem`. `404` if not found.
 
 ### `POST /api/ace-items` — create — `ace:write`
 
-Request body (frontend type: `CreateACEItemInput`): `{ projectId, category, itemDescription, uom, rate, quantity, notes? }`. `quantity` (added per direct stakeholder request, see `docs/CHANGELOG.md` and `docs/DATA_MODELS.md`'s `ACEItem` entry) is this line's planned quantity in `uom` units — the frontend derives `amount = rate * quantity` client-side wherever it's shown (table rows, category/grand totals, CSV export) rather than persisting it, so no `amount` field is sent or stored. Backend responsibility: assigns `id` and both timestamps.
+Request body (frontend type: `CreateACEItemInput`): `{ projectId, category, nature?, itemDescription, uom, rate, quantity, notes? }`. `nature` (`"supply"` | `"service"`, optional) feeds the dashboard's Supply/Service planned pies. `quantity` (added per direct stakeholder request, see `docs/CHANGELOG.md` and `docs/DATA_MODELS.md`'s `ACEItem` entry) is this line's planned quantity in `uom` units — the frontend derives `amount = rate * quantity` client-side wherever it's shown (table rows, category/grand totals, CSV export) rather than persisting it, so no `amount` field is sent or stored. Backend responsibility: assigns `id` and both timestamps.
 
 Response `201`: the created `ACEItem`.
 

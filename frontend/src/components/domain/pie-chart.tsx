@@ -9,6 +9,8 @@ export interface PieSlice {
   value: number;
   /** `accent` = the "achieved" slice, `muted` = the remainder. */
   tone: "accent" | "muted" | "over";
+  /** Replaces the amount + share text in the legend (used for "Over plan by ₹X", where the slice itself is 0). */
+  valueText?: string;
 }
 
 // Every var() carries a literal fallback so the slices and legend swatches never
@@ -29,7 +31,7 @@ const PIE_SURFACE = "var(--pie-surface, #ffffff)";
  * Colours are CSS variables (`--pie-*`, defined in globals.css) so dark mode
  * swaps in one place.
  */
-export function PieChart({ title, subtitle, slices, headline }: { title: string; subtitle?: string; slices: PieSlice[]; headline?: { label: string; value: string } }) {
+export function PieChart({ title, subtitle, slices, headline, compact = false }: { title: string; subtitle?: string; slices: PieSlice[]; headline?: { label: string; value: string }; compact?: boolean }) {
   const [hover, setHover] = useState<number | null>(null);
   const total = slices.reduce((s, x) => s + Math.max(x.value, 0), 0);
   const R = 70;
@@ -51,7 +53,7 @@ export function PieChart({ title, subtitle, slices, headline }: { title: string;
   const summary = slices.map((s) => `${s.label} ${formatINR(s.value)}`).join(", ");
 
   return (
-    <Card className="flex flex-col gap-4 p-5" data-testid="pie-card">
+    <Card className={compact ? "flex flex-col gap-3 p-4" : "flex flex-col gap-4 p-5"} data-testid="pie-card">
       <div>
         <h3 className="font-heading text-base font-semibold text-ink">{title}</h3>
         {subtitle && <p className="text-xs text-ink-muted">{subtitle}</p>}
@@ -63,10 +65,10 @@ export function PieChart({ title, subtitle, slices, headline }: { title: string;
       </div>
 
       {total <= 0 ? (
-        <p className="py-10 text-center text-sm text-ink-muted">No data yet for this selection.</p>
+        <p className={compact ? "py-6 text-center text-sm text-ink-muted" : "py-10 text-center text-sm text-ink-muted"}>No data yet for this selection.</p>
       ) : (
-        <div className="flex flex-wrap items-center gap-5">
-          <svg viewBox="0 0 160 160" className="h-40 w-40 shrink-0" role="img" aria-label={`${title}: ${summary}`}>
+        <div className={compact ? "flex flex-col items-start gap-3" : "flex flex-wrap items-center gap-5"}>
+          <svg viewBox="0 0 160 160" className={compact ? "h-32 w-32 shrink-0" : "h-40 w-40 shrink-0"} role="img" aria-label={`${title}: ${summary}`}>
             {arcs.map((a, i) => {
               const s = slices[i]!;
               if (a.frac <= 0) return null;
@@ -83,7 +85,7 @@ export function PieChart({ title, subtitle, slices, headline }: { title: string;
               return <path key={i} d={`M ${C} ${C} L ${point(a.start)} A ${R} ${R} 0 ${large} 1 ${point(a.end)} Z`} {...common} />;
             })}
           </svg>
-          <ul className="flex min-w-[10rem] flex-1 flex-col gap-2 text-sm">
+          <ul className={compact ? "flex w-full flex-col gap-1.5 text-sm" : "flex min-w-[10rem] flex-1 flex-col gap-2 text-sm"}>
             {slices.map((s, i) => (
               <li
                 key={s.label}
@@ -95,7 +97,11 @@ export function PieChart({ title, subtitle, slices, headline }: { title: string;
                 <span className="flex flex-col">
                   <span className="text-ink-muted">{s.label}</span>
                   <span className="font-medium text-ink">
-                    {formatINR(s.value)} <span className="text-xs font-normal text-ink-muted">({Math.round((Math.max(s.value, 0) / total) * 100)}%)</span>
+                    {s.valueText ?? (
+                      <>
+                        {formatINR(s.value)} <span className="text-xs font-normal text-ink-muted">({Math.round((Math.max(s.value, 0) / total) * 100)}%)</span>
+                      </>
+                    )}
                   </span>
                 </span>
               </li>

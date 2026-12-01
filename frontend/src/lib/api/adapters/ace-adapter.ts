@@ -93,6 +93,7 @@ class MockACEAdapter implements ACEAdapter {
       id: `ace_${Math.random().toString(36).slice(2, 10)}`,
       projectId: input.projectId,
       category: input.category,
+      nature: input.nature,
       itemDescription: input.itemDescription,
       uom: input.uom,
       rate: input.rate,

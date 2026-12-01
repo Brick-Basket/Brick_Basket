@@ -1,5 +1,27 @@
 # Changelog
 
+## Dashboard pie charts rebuilt to the owner's rules; individual-project and all-projects halves (1 Dec 2026)
+
+The owner replied to the pie-chart questions (Open Question #95). The charts now follow those answers exactly, replacing the earlier frontend guesses.
+
+| Figure | Rule now used |
+|---|---|
+| Project value | Total of **accepted contracts** only (drafts, sent and declined contracts are not counted; project status no longer matters) |
+| Completed value | Bills raised in the system: **supply value received on GRNs + service vendor invoices** (previously contract value × progress %) |
+| Balance value | Project value − completed value |
+| Purchase planned | **ACE rate × quantity**, all lines |
+| Purchase done | **Vendor invoices**, supply and service both (previously issued PO value) |
+| Supply planned / completed | ACE lines marked Supply / **GRN value** |
+| Service planned / completed | ACE lines marked Service / **service vendor invoices booked** |
+
+**Layout.** The dashboard section is split in half: the left half shows the four pies for **one project** (its own project picker, starting from the project chosen in the top bar), the right half shows the same four pies for **all projects**. On screens narrower than 1280px the halves stack. Pies are more compact so two fit across each half. If billing goes beyond the contract value or the ACE plan, the pie turns orange and the legend shows the excess amount.
+
+**New field: Supply or Service on every ACE line.** The owner said supply and service planned come "as defined in ACE", but the ACE had no such field. The ACE form now has a **Supply or Service** selector, each ACE row shows a small Supply/Service label, and lines saved earlier default to Service for the Labour and Design/Consultancy categories and Supply for the rest. This and two other small decisions are listed as Open Question #101 for the owner to confirm: mixed (service-and-supply) vendors' invoices count as supply, and an over-run is shown as an excess rather than a negative balance.
+
+**Checked.** Seven unit tests cover every rule (accepted-only, GRN + service invoices, ACE nature default and override, all-projects sum, over-run, unknown project); all pass. Live in the app: overall purchase planned ₹82,38,100 and purchase done ₹7,55,000 match the seed ACE and invoice data to the rupee; the Modern Residence over-run reads ₹3,13,600 (7,55,000 − 4,41,400); adding a Service ACE line moved Service planned and Purchase planned correctly; no horizontal scrolling at 1536px. `tsc --noEmit` clean.
+
+Files: `src/lib/utils/dashboard-charts.ts` (+ `.test.ts`), `src/hooks/use-dashboard-charts.ts`, `src/components/domain/dashboard-pies.tsx`, `src/components/domain/pie-chart.tsx` (compact mode, legend text), `src/components/ace/ace-nature.ts`, `ace-form.tsx`, `ace-table.tsx`, `src/types/domain/ace-item.ts`, `src/lib/api/adapters/ace-adapter.ts`. Docs: `OPEN_QUESTIONS.md` #95 (resolved) and #101, `DATA_MODELS.md`, `API_CONTRACTS.md`.
+
 ## Interconnection audit: site updates, payments, MRCs, documents and progress all reach the customer (29 Nov 2026)
 
 Owner request (screenshot of a customer's portal): "make sure all these parts are interconnected — check that a site update uploaded shows to the customer login too — check all threads connected or not."

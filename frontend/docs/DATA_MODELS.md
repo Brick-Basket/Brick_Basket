@@ -254,6 +254,7 @@ The acceptance/audit history required by Contract Management — every `Contract
 | `id` | `string` | yes | |
 | `projectId` | `string` | yes | → `Project.id` — the Accepted Cost Estimate is a per-project rate list |
 | `category` | `ContractCategory` | yes | reuses the existing category union from `Contract` rather than defining a near-duplicate — see `docs/OPEN_QUESTIONS.md` #23 (now also applied here) |
+| `nature` | `"supply" \| "service"` | no | whether the line is materials or work/labour/consultancy — drives Supply vs Service planned on the dashboard pies (owner reply to #95). When absent: `service` for `labour`/`design_consultancy`, else `supply` (`getAceNature`). See #101 |
 | `itemDescription` | `string` | yes | |
 | `uom` | `string` | yes | |
 | `rate` | `number` | yes | rupees per `uom` unit — the "accepted cost estimate" rate a requisition/RFQ/PO is later checked against |

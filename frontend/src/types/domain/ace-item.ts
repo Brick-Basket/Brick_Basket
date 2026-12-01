@@ -29,10 +29,22 @@ import type { ContractCategory } from "@/types/domain/contract";
  */
 export type ACEUnitOfMeasure = "kg" | "sq_ft" | "nos" | "meter" | "mt" | "sq_mt" | "bag_50kg" | "cu_ft" | "cu_m" | "litre" | "nos_1000";
 
+/**
+ * Whether an ACE line is materials the company buys (`supply`) or work /
+ * labour / consultancy bought in (`service`). Owner answer on the dashboard
+ * pies: "Supply planned — as defined in ACE; Services planned — as per ACE",
+ * so the split has to live on the ACE line itself. Optional: a line saved
+ * before this field existed falls back to a category-based default — see
+ * `getAceNature` in `src/components/ace/ace-nature.ts`.
+ */
+export type ACENature = "supply" | "service";
+
 export interface ACEItem {
   id: string;
   projectId: string;
   category: ContractCategory;
+  /** Supply (material) or Service (work / labour / consultancy). Read through `getAceNature`, which supplies the default. */
+  nature?: ACENature;
   itemDescription: string;
   uom: ACEUnitOfMeasure;
   /** Rupees per `uom` unit — a plain number, formatted only at render time. */

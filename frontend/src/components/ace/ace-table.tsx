@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils/cn";
 import { DataTable, type DataTableColumn } from "@/components/domain/data-table";
 import { CONTRACT_CATEGORY_CONFIG, CONTRACT_CATEGORY_ORDER } from "@/components/contracts/contract-category-config";
 import { ACE_UOM_CONFIG } from "@/components/ace/ace-uom-config";
+import { getAceNature } from "@/components/ace/ace-nature";
 import { formatINR } from "@/lib/utils/format";
 import { useProjects } from "@/hooks/use-projects";
 import type { ACEItem } from "@/types/domain/ace-item";
@@ -78,6 +79,7 @@ export function ACETable({
       render: (i) => (
         <div>
           <p className="font-medium text-ink">{i.itemDescription}</p>
+          <span className="mt-0.5 block text-[11px] font-medium uppercase tracking-wide text-ink-muted">{getAceNature(i) === "service" ? "Service" : "Supply"}</span>
           {i.notes && <p className="text-xs text-ink-muted">{i.notes}</p>}
         </div>
       ),
@@ -377,6 +379,7 @@ function GroupedACETable({
                       </td>
                       <td className="px-4 py-3 align-middle text-ink">
                         <p className="font-medium text-ink">{item.itemDescription}</p>
+                        <span className="mt-0.5 block text-[11px] font-medium uppercase tracking-wide text-ink-muted">{getAceNature(item) === "service" ? "Service" : "Supply"}</span>
                         {item.notes && <p className="text-xs text-ink-muted">{item.notes}</p>}
                       </td>
                       <td className="px-4 py-3 align-middle text-ink">{projectName(item.projectId)}</td>
@@ -457,6 +460,7 @@ function GroupedACETable({
                           <dt className="shrink-0 text-ink-muted">Item</dt>
                           <dd className="text-right text-ink">
                             {item.itemDescription}
+                            <span className="mt-0.5 block text-[11px] font-medium uppercase tracking-wide text-ink-muted">{getAceNature(item) === "service" ? "Service" : "Supply"}</span>
                             {item.notes && <span className="block text-xs text-ink-muted">{item.notes}</span>}
                           </dd>
                         </div>

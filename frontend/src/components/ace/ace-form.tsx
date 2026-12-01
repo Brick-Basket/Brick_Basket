@@ -15,12 +15,14 @@ import { useProjects } from "@/hooks/use-projects";
 import { useProjectContext } from "@/components/providers/project-provider";
 import { CONTRACT_CATEGORY_CONFIG, CONTRACT_CATEGORY_ORDER } from "@/components/contracts/contract-category-config";
 import { ACE_UOM_CONFIG, ACE_UOM_ORDER } from "@/components/ace/ace-uom-config";
+import { ACE_NATURE_CONFIG, ACE_NATURE_ORDER, getAceNature } from "@/components/ace/ace-nature";
 import { formatINR } from "@/lib/utils/format";
 import type { ACEItem } from "@/types/domain/ace-item";
 
 const aceFormSchema = z.object({
   projectId: z.string().min(1, "Select a project"),
   category: z.enum(["civil", "electrical", "plumbing_sanitary", "mechanical", "finishing", "labour", "design_consultancy", "earthwork", "rcc", "masonry", "plaster", "flooring", "painting", "waterproofing", "joinery", "external_works", "other"]),
+  nature: z.enum(["supply", "service"]),
   itemDescription: z.string().min(2, "Add an item description"),
   uom: z.enum(["kg", "sq_ft", "nos", "meter", "mt", "sq_mt", "bag_50kg", "cu_ft", "cu_m", "litre", "nos_1000"]),
   rate: z.coerce.number().nonnegative("Rate can't be negative"),
@@ -67,6 +69,7 @@ export function ACEForm({
     defaultValues: {
       projectId: item?.projectId ?? selectedProject?.id ?? "",
       category: item?.category ?? "civil",
+      nature: item ? getAceNature(item) : "supply",
       itemDescription: item?.itemDescription ?? "",
       uom: item?.uom ?? "kg",
       rate: item?.rate ?? 0,
@@ -86,7 +89,7 @@ export function ACEForm({
     }
 
     if (!item) return;
-    const updated = await updateItem(item.id, { category: values.category, itemDescription: values.itemDescription, uom: values.uom, rate: values.rate, quantity: values.quantity, notes: values.notes }, actor);
+    const updated = await updateItem(item.id, { category: values.category, nature: values.nature, itemDescription: values.itemDescription, uom: values.uom, rate: values.rate, quantity: values.quantity, notes: values.notes }, actor);
     if (updated) onSuccess(updated);
   };
 
@@ -121,6 +124,16 @@ export function ACEForm({
           </Select>
         </FormField>
       </div>
+
+      <FormField label="Supply or Service" htmlFor="ace-nature" required hint="Decides whether this line counts toward Supply or Service planned on the dashboard.">
+        <Select id="ace-nature" {...register("nature")}>
+          {ACE_NATURE_ORDER.map((n) => (
+            <option key={n} value={n}>
+              {ACE_NATURE_CONFIG[n].label}
+            </option>
+          ))}
+        </Select>
+      </FormField>
 
       <FormField label="Item Description" htmlFor="ace-description" required error={errors.itemDescription?.message}>
         <Input id="ace-description" invalid={!!errors.itemDescription} {...register("itemDescription")} />
