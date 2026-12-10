@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type {
   CreatePurchaseRequisitionInput,
   MaterialRequirement,
@@ -62,9 +63,27 @@ export interface RequisitionsAdapter {
 }
 
 class MockRequisitionsAdapter implements RequisitionsAdapter {
-  private requisitions: PurchaseRequisition[] = [...mockRequisitions];
-  private lines: MaterialRequirement[] = [...mockMaterialRequirements];
-  private audit: RequisitionAuditEntry[] = [...mockRequisitionAudit];
+  private _requisitions = persisted<PurchaseRequisition>("requisitions.requisitions", mockRequisitions);
+  private get requisitions(): PurchaseRequisition[] {
+    return this._requisitions.get();
+  }
+  private set requisitions(v: PurchaseRequisition[]) {
+    this._requisitions.set(v);
+  }
+  private _lines = persisted<MaterialRequirement>("requisitions.lines", mockMaterialRequirements);
+  private get lines(): MaterialRequirement[] {
+    return this._lines.get();
+  }
+  private set lines(v: MaterialRequirement[]) {
+    this._lines.set(v);
+  }
+  private _audit = persisted<RequisitionAuditEntry>("requisitions.audit", mockRequisitionAudit);
+  private get audit(): RequisitionAuditEntry[] {
+    return this._audit.get();
+  }
+  private set audit(v: RequisitionAuditEntry[]) {
+    this._audit.set(v);
+  }
 
   async list(params: RequisitionListParams = {}): Promise<RequisitionListResult> {
     await delay(300);

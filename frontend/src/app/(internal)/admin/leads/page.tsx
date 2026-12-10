@@ -1,20 +1,28 @@
 "use client";
 
-import { useState } from "react";
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { leadsAdapter } from "@/lib/api/adapters/leads-adapter";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { LayoutGrid, Plus, Table as TableIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/domain/empty-state";
 import { ErrorState } from "@/components/domain/error-state";
+import { ConfirmationDialog } from "@/components/domain/confirmation-dialog";
 import { LoadingSkeleton } from "@/components/domain/loading-skeleton";
 import { Pagination } from "@/components/domain/pagination";
 import { PermissionGuard } from "@/components/shell/permission-guard";
-import { useLeads, useTransitionLead } from "@/hooks/use-leads";
+import { useSession } from "@/components/providers/auth-provider";
+import { useLeads, useTransitionLead, useConvertLeadToCustomer } from "@/hooks/use-leads";
+import { useLeadContractLinks } from "@/hooks/use-lead-contract-links";
+import { useCustomers } from "@/hooks/use-customers";
 import { LeadFilters } from "@/components/leads/lead-filters";
 import { LeadTable } from "@/components/leads/lead-table";
 import { LeadKanban } from "@/components/leads/lead-kanban";
 import { LeadForm } from "@/components/leads/lead-form";
 import { LeadDetailDrawer } from "@/components/leads/lead-detail-drawer";
+import { ADMIN_ROUTES } from "@/lib/constants/routes";
 import type { Lead, LeadStatus } from "@/types/domain/lead";
 import type { LeadListParams } from "@/lib/api/adapters/leads-adapter";
 
@@ -52,12 +60,37 @@ function LeadsPageContent() {
   });
   const [formState, setFormState] = useState<{ mode: "create" | "edit"; lead?: Lead } | null>(null);
   const [detailLeadId, setDetailLeadId] = useState<string | null>(null);
+  // Deep link (OPEN_QUESTIONS #90/#94b): `/admin/leads?leadId=<id>` — used by the
+  // Customer page's "Originating Lead" link — opens that lead's detail drawer.
+  // Read from window.location once on mount (no useSearchParams, which would
+  // force a Suspense boundary for static builds).
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("leadId");
+    if (id) setDetailLeadId(id);
+  }, []);
   const [busyLeadId, setBusyLeadId] = useState<string | null>(null);
+  const [convertingLead, setConvertingLead] = useState<Lead | null>(null);
+  const router = useRouter();
+  const { session } = useSession();
 
   const listParams: LeadListParams =
     view === "table" ? filters : { ...filters, page: 1, pageSize: KANBAN_PAGE_SIZE };
   const { status, error, result, refetch } = useLeads(listParams);
   const { submit: transition, error: transitionError } = useTransitionLead();
+  const { submit: convertToCustomer, status: convertStatus, error: convertError } = useConvertLeadToCustomer();
+  // Interconnection fix (see LeadTable/LeadDetailDrawer's `customerIdByLeadId`
+  // prop doc comments): a converted lead used to dead-end with no way back
+  // to the Customer record it became. Built once here from the full
+  // customer list's `leadId` reverse-pointer and handed down to both views.
+  const { customers: allCustomers, refetch: refetchCustomers } = useCustomers();
+  const { byLeadId: contractLinks } = useLeadContractLinks();
+  const customerIdByLeadId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of allCustomers) {
+      if (c.leadId) map.set(c.leadId, c.id);
+    }
+    return map;
+  }, [allCustomers]);
 
   const handleSortChange = (key: string) => {
     setFilters((prev) => ({
@@ -69,6 +102,21 @@ function LeadsPageContent() {
 
   const handleKanbanStatusChange = async (lead: Lead, next: LeadStatus) => {
     if (next === lead.status) return;
+    // BUG FIX (interconnection audit): the Kanban's status <Select> used to
+    // route a move to "converted" through the same bare `transition()` call
+    // as every other status, which only flips `Lead.status` — unlike the
+    // Table row/Detail Drawer's dedicated "Convert" action
+    // (useConvertLeadToCustomer, below), it never created the linked
+    // Customer record. A lead could reach "Converted" from the board with
+    // no Customer ever existing for it — reproduced live: a lead moved to
+    // "Converted" via this dropdown had no matching row anywhere in
+    // Customers/Contracts/Projects. Fixed by routing that one transition
+    // through the identical confirm-and-create flow the Table/Drawer use,
+    // instead of a second, divergent path to the same status.
+    if (next === "converted") {
+      setConvertingLead(lead);
+      return;
+    }
     setBusyLeadId(lead.id);
     // BUG FIX: this used to call refetch() unconditionally, regardless of
     // whether `transition` actually succeeded. useTransitionLead() follows
@@ -82,6 +130,20 @@ function LeadsPageContent() {
     const result = await transition(lead.id, next);
     setBusyLeadId(null);
     if (result) refetch();
+  };
+
+  // See `useConvertLeadToCustomer` (`claude/REFERENCE_SITE_ADMIN_AUDIT.md`
+  // gap #6) — on success, go straight to the new Customer record rather
+  // than just refetching the leads list, since that's the thing the admin
+  // actually wants to look at next.
+  const handleConfirmConvert = async () => {
+    if (!convertingLead || !session) return;
+    const customer = await convertToCustomer(convertingLead, { id: session.user.id, name: session.user.name });
+    if (customer) {
+      setConvertingLead(null);
+      refetchCustomers();
+      router.push(`${ADMIN_ROUTES.contracts}?converted=${convertingLead.id}`);
+    }
   };
 
   return (
@@ -124,6 +186,20 @@ function LeadsPageContent() {
           </div>
         </div>
 
+        <div className="flex justify-end">
+
+          <ExportExcelButton
+
+            filename="leads"
+
+            sheetName="Leads"
+
+            fetchRecords={() => leadsAdapter.list({ ...filters, page: 1, pageSize: 100000 }).then((r) => r.items as object[])}
+
+          />
+
+        </div>
+
         <LeadFilters value={filters} onChange={setFilters} />
 
         {status === "loading" && (
@@ -153,6 +229,9 @@ function LeadsPageContent() {
               onSortChange={handleSortChange}
               onView={(lead) => setDetailLeadId(lead.id)}
               onEdit={(lead) => setFormState({ mode: "edit", lead })}
+              onConvert={(lead) => setConvertingLead(lead)}
+              customerIdByLeadId={customerIdByLeadId}
+              contractLinks={contractLinks}
             />
             <Pagination
               page={result.page}
@@ -188,6 +267,7 @@ function LeadsPageContent() {
           setDetailLeadId(null);
           if (lead) setFormState({ mode: "edit", lead });
         }}
+        customerIdByLeadId={customerIdByLeadId}
       />
 
       <Dialog
@@ -212,6 +292,21 @@ function LeadsPageContent() {
           />
         )}
       </Dialog>
+
+      <ConfirmationDialog
+        open={!!convertingLead}
+        onClose={() => setConvertingLead(null)}
+        onConfirm={handleConfirmConvert}
+        title="Convert this lead to a Customer?"
+        description={
+          convertingLead
+            ? `Creates a Customer record for "${convertingLead.name}" using this lead's name, email, and phone, marks the lead "Converted", and moves it to Contracts for contract conversion.`
+            : undefined
+        }
+        confirmLabel="Convert"
+        loading={convertStatus === "loading"}
+        error={convertError}
+      />
     </>
   );
 }

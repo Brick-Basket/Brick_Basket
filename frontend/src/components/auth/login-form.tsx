@@ -1,5 +1,6 @@
 "use client";
 
+import { resetDemoData } from "@/lib/api/adapters/persisted-state";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
@@ -8,7 +9,9 @@ import { z } from "zod";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2, AlertTriangle } from "lucide-react";
 import { useSession } from "@/components/providers/auth-provider";
+import { resolveNext } from "@/lib/auth/safe-next";
 import { demoUserDirectory } from "@/lib/auth/mock-users";
+import { ROLE_LABELS } from "@/lib/permissions/role-labels";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/ui/form-field";
@@ -29,17 +32,6 @@ const loginFormSchema = z.object({
 });
 
 type LoginFormValues = z.infer<typeof loginFormSchema>;
-
-const ROLE_LABELS: Record<string, string> = {
-  admin: "Admin",
-  customer: "Customer",
-  project_manager: "Project Manager",
-  site_engineer: "Site Engineer",
-  purchaser: "Purchaser",
-  store_personnel: "Store Personnel",
-  finance: "Finance",
-  approver: "Approver",
-};
 
 function homeForRoles(roles: string[]) {
   return roles.includes("customer") ? PORTAL_ROUTES.home : ADMIN_ROUTES.home;
@@ -73,7 +65,7 @@ export function LoginForm() {
 
   useEffect(() => {
     if (status === "authenticated" && session) {
-      router.replace(next ?? homeForRoles(session.user.roles));
+      router.replace(resolveNext(next, session.user.roles, homeForRoles(session.user.roles)));
     }
   }, [status, session, next, router]);
 
@@ -81,7 +73,7 @@ export function LoginForm() {
     setError(null);
     try {
       const newSession = await login({ email: loginEmail, password: loginPassword });
-      router.replace(next ?? homeForRoles(newSession.user.roles));
+      router.replace(resolveNext(next, newSession.user.roles, homeForRoles(newSession.user.roles)));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
     }
@@ -179,6 +171,20 @@ export function LoginForm() {
             </button>
           ))}
         </div>
+        <p className="mt-4 text-xs text-ink-muted">
+          Demo records you create (leads, customers, contracts, projects) are kept in this browser so you can switch
+          between admin and customer accounts.{" "}
+          <button
+            type="button"
+            className="font-medium text-brand-red hover:underline"
+            onClick={() => {
+              resetDemoData();
+              window.location.reload();
+            }}
+          >
+            Reset demo data
+          </button>
+        </p>
       </div>
     </div>
   );

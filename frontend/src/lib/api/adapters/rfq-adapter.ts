@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { CreateRFQInput, RFQ, RFQLine, RFQStatus, RFQVendorQuote, UpdateRFQInput } from "@/types/domain/rfq";
 import { mockRFQs } from "@/data/mock/rfqs";
 import { mockRFQLines } from "@/data/mock/rfq-lines";
@@ -98,9 +99,27 @@ export interface RFQAdapter {
 const MAX_VENDOR_QUOTES_PER_LINE = 3;
 
 class MockRFQAdapter implements RFQAdapter {
-  private rfqs: RFQ[] = [...mockRFQs];
-  private lines: RFQLine[] = [...mockRFQLines];
-  private quotes: RFQVendorQuote[] = [...mockRFQVendorQuotes];
+  private _rfqs = persisted<RFQ>("rfq.rfqs", mockRFQs);
+  private get rfqs(): RFQ[] {
+    return this._rfqs.get();
+  }
+  private set rfqs(v: RFQ[]) {
+    this._rfqs.set(v);
+  }
+  private _lines = persisted<RFQLine>("rfq.lines", mockRFQLines);
+  private get lines(): RFQLine[] {
+    return this._lines.get();
+  }
+  private set lines(v: RFQLine[]) {
+    this._lines.set(v);
+  }
+  private _quotes = persisted<RFQVendorQuote>("rfq.quotes", mockRFQVendorQuotes);
+  private get quotes(): RFQVendorQuote[] {
+    return this._quotes.get();
+  }
+  private set quotes(v: RFQVendorQuote[]) {
+    this._quotes.set(v);
+  }
   private attachmentObjectUrls = new Map<string, string>();
 
   async list(params: RFQListParams = {}): Promise<RFQListResult> {

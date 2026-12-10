@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { CreateSiteUpdateInput, SiteUpdate, UpdateSiteUpdateInput } from "@/types/domain/site-update";
 import { mockSiteUpdates } from "@/data/mock/site-updates";
 
@@ -61,7 +62,13 @@ export interface SiteUpdatesAdapter {
 }
 
 class MockSiteUpdatesAdapter implements SiteUpdatesAdapter {
-  private updates: SiteUpdate[] = [...mockSiteUpdates];
+  private _updates = persisted<SiteUpdate>("site-updates.updates", mockSiteUpdates);
+  private get updates(): SiteUpdate[] {
+    return this._updates.get();
+  }
+  private set updates(v: SiteUpdate[]) {
+    this._updates.set(v);
+  }
   private objectUrls = new Map<string, string>();
 
   async list(params: SiteUpdateListParams = {}): Promise<SiteUpdateListResult> {

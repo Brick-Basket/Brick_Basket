@@ -4,6 +4,7 @@ import { DataTable, type DataTableColumn } from "@/components/domain/data-table"
 import { formatDate } from "@/lib/utils/format";
 import { useProjects } from "@/hooks/use-projects";
 import { useVendors } from "@/hooks/use-vendors";
+import { usePurchaseOrders } from "@/hooks/use-purchase-orders";
 import type { GRN } from "@/types/domain/grn";
 
 export function GRNTable({
@@ -22,6 +23,9 @@ export function GRNTable({
   const { projects: allProjects } = useProjects();
   const { result: vendorsResult } = useVendors({});
   const allVendors = vendorsResult?.items ?? [];
+  // Resolve each GRN's source PO to its human-readable number (BB-PO-…) rather than showing the raw internal id.
+  const { result: posResult } = usePurchaseOrders({ pageSize: 500 });
+  const allPOs = posResult?.items ?? [];
   const columns: DataTableColumn<GRN>[] = [
     {
       key: "grnNumber",
@@ -44,7 +48,7 @@ export function GRNTable({
       key: "purchaseOrderId",
       header: "Purchase Order",
       hideOnMobile: true,
-      render: (g) => g.purchaseOrderId,
+      render: (g) => allPOs.find((po) => po.id === g.purchaseOrderId)?.poNumber ?? g.purchaseOrderId,
     },
     {
       key: "receivedAt",

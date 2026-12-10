@@ -7,17 +7,7 @@ import { ChevronDown, LogOut, UserCircle } from "lucide-react";
 import { useSession } from "@/components/providers/auth-provider";
 import { useClickOutside } from "@/hooks/use-click-outside";
 import { PUBLIC_ROUTES } from "@/lib/constants/routes";
-
-const ROLE_LABELS: Record<string, string> = {
-  admin: "Admin",
-  customer: "Customer",
-  project_manager: "Project Manager",
-  site_engineer: "Site Engineer",
-  purchaser: "Purchaser",
-  store_personnel: "Store Personnel",
-  finance: "Finance",
-  approver: "Approver",
-};
+import { ROLE_LABELS } from "@/lib/permissions/role-labels";
 
 function initials(name: string) {
   return name

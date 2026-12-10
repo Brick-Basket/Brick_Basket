@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { CreatePaymentInput, Payment, UpdatePaymentInput } from "@/types/domain/payment";
 import { mockPayments } from "@/data/mock/payments";
 import { invoiceAdapter } from "@/lib/api/adapters/invoices-adapter";
@@ -56,7 +57,13 @@ export interface PaymentAdapter {
 }
 
 class MockPaymentAdapter implements PaymentAdapter {
-  private payments: Payment[] = [...mockPayments];
+  private _payments = persisted<Payment>("payments.payments", mockPayments);
+  private get payments(): Payment[] {
+    return this._payments.get();
+  }
+  private set payments(v: Payment[]) {
+    this._payments.set(v);
+  }
 
   async list(params: PaymentListParams = {}): Promise<PaymentListResult> {
     await delay(300);

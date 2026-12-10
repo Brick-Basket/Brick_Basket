@@ -1,5 +1,462 @@
 # Changelog
 
+## Dashboard flicker: blank gap every minute removed (1 Dec 2026)
+
+**What was reported.** On the Admin dashboard the metric cards appeared, then suddenly vanished, leaving a large blank gap above "Value & progress overview", and then came back. It happened repeatedly.
+
+**Root cause.** The session provider re-reads the saved session every 60 seconds to check expiry. That always produced a brand-new session object, even though nothing had changed. The dashboard metrics and the notification list were keyed on that object, so once a minute each of them switched back to "loading", threw away the cards on screen and re-fetched. The loading placeholders were the same colour as the page background, so they were invisible: the user saw an empty gap, and everything below jumped upward and back. Reproduced live: the cards vanished at about 58 seconds and the pies heading moved from 630 px to 353 px and back.
+
+**Fixes**
+
+| Where | Change |
+|---|---|
+| `auth-provider.tsx` | The 60-second expiry check keeps the existing session object when its content is unchanged, so nothing downstream is told that "the user changed". |
+| `use-ops-metrics.ts`, `use-notifications.ts` | Keyed on the user's id instead of the session object, and refresh quietly: the loading state is shown only on the first load for a user (or after an error and retry). A refresh while data is on screen keeps the cards visible until the new data arrives. |
+| `project-provider.tsx` | The restore-selected-project effect is keyed on the user id, not the session object. |
+| `loading-skeleton.tsx` | Placeholders now use a faint ink tint (`bg-ink/10`) so they are visible on the ivory page and in dark mode, instead of matching the background. |
+
+**Checked.** Signed in as Admin, 80 seconds sampled twice a second across a full 60-second poll: no loading placeholders after first load, the pies heading stayed at one position, no console errors. `tsc --noEmit` clean. Switching to another account still shows the loading state once, as intended.
+
+Pie chart restyling remains on hold until requested.
+
+## Pie charts: end-to-end audit, role gate added, zero-plan case fixed (1 Dec 2026)
+
+Follow-up to the entry below. The owner's team asked for confirmation that every input to the dashboard pies is connected and that no gap is left. Each source was traced from the screen back to its module, then exercised in the running app.
+
+**Gaps found and fixed**
+
+| Gap | Why it mattered | Fix |
+|---|---|---|
+| The pies were shown to **every** staff role | They add up accepted-contract values, the cost estimate, GRNs, invoices and vendors. Only the Admin holds all five read permissions, yet a Site Engineer or Store person saw company-wide money totals. A real backend would also refuse those five reads for them, so the section would have shown an error. | `DashboardPies` now renders only for a role holding `contracts:read`, `ace:read`, `grn:read`, `finance:read` and `vendors:read`; otherwise it renders nothing and fetches nothing. Today that is the Admin only. |
+| A project with spending but **no planned amount** (for example invoices booked but no cost-estimate line) drew a plain full "done" pie with no warning | It read as "100% complete" instead of "spent with nothing planned" | The over-run view (orange pie, excess amount in the legend) now also applies when planned is zero and done is above zero. |
+
+**Connections confirmed, one by one**
+
+| Pie figure | Fed by | Checked how |
+|---|---|---|
+| Project value | Contracts with status Accepted | Only accepted contracts counted: 6 projects, ₹12,74,55,400 overall |
+| Completed value | GRN lines (supply vendors) + invoices of Service vendors | Overall ₹7,14,240 = GRN value; matches seed data |
+| Purchase planned / done | Cost-estimate lines (rate × quantity) / all vendor invoices | ₹82,88,100 and ₹7,55,000, matching the Cost Estimate and Invoices screens |
+| Supply / Service planned | Cost-estimate lines by their Supply/Service field | Supply ₹82,38,100, Service ₹50,000 |
+| Supply completed | GRNs | Moved correctly when the vendor changed (below) |
+| Service completed | Invoices of Service-nature vendors | Moved correctly when the vendor changed (below) |
+| Vendor nature | Vendor Management | Live test: Manek Tiles set to Service. Service completed rose 0 → ₹7,55,000 and Supply completed fell ₹7,14,240 → ₹3,36,200; Completed value became ₹10,91,200 (3,36,200 + 7,55,000); Purchase done stayed ₹7,55,000; Service showed "Over plan ₹7,05,000". The vendor was then set back to Supply and every figure returned to baseline. |
+| Individual vs overall halves | Same fetch, two scopes | Own project picker, follows the top-bar project; all-projects half unaffected by it |
+| Role visibility | Permissions | Signed in as all seven staff roles: pies appear for Admin only, with no error state for the others |
+| Refresh | Dashboard re-reads every module each time it opens | Changes made in other modules show on the next visit to the dashboard |
+
+**Left as is, flagged for the owner (Open Question #101)**
+
+- Finance (the role holds the finance permission only) does not see the pies. If the owner wants finance staff to see them, the role needs the other four read permissions, or the gate should be relaxed to finance only.
+- A service-and-supply vendor's invoices count as supply (no line-level split exists).
+- The seed data has no issued purchase order for a Service vendor, so Service completed is ₹0 in the demo until one is invoiced; this is data, not a defect.
+
+Checks: `tsc --noEmit` clean; live checks above; no console errors. Files: `src/components/domain/dashboard-pies.tsx`.
+
+## Dashboard pie charts rebuilt to the owner's rules; individual-project and all-projects halves (1 Dec 2026)
+
+The owner replied to the pie-chart questions (Open Question #95). The charts now follow those answers exactly, replacing the earlier frontend guesses.
+
+| Figure | Rule now used |
+|---|---|
+| Project value | Total of **accepted contracts** only (drafts, sent and declined contracts are not counted; project status no longer matters) |
+| Completed value | Bills raised in the system: **supply value received on GRNs + service vendor invoices** (previously contract value × progress %) |
+| Balance value | Project value − completed value |
+| Purchase planned | **ACE rate × quantity**, all lines |
+| Purchase done | **Vendor invoices**, supply and service both (previously issued PO value) |
+| Supply planned / completed | ACE lines marked Supply / **GRN value** |
+| Service planned / completed | ACE lines marked Service / **service vendor invoices booked** |
+
+**Layout.** The dashboard section is split in half: the left half shows the four pies for **one project** (its own project picker, starting from the project chosen in the top bar), the right half shows the same four pies for **all projects**. On screens narrower than 1280px the halves stack. Pies are more compact so two fit across each half. If billing goes beyond the contract value or the ACE plan, the pie turns orange and the legend shows the excess amount.
+
+**New field: Supply or Service on every ACE line.** The owner said supply and service planned come "as defined in ACE", but the ACE had no such field. The ACE form now has a **Supply or Service** selector, each ACE row shows a small Supply/Service label, and lines saved earlier default to Service for the Labour and Design/Consultancy categories and Supply for the rest. This and two other small decisions are listed as Open Question #101 for the owner to confirm: mixed (service-and-supply) vendors' invoices count as supply, and an over-run is shown as an excess rather than a negative balance.
+
+**Checked.** Seven unit tests cover every rule (accepted-only, GRN + service invoices, ACE nature default and override, all-projects sum, over-run, unknown project); all pass. Live in the app: overall purchase planned ₹82,38,100 and purchase done ₹7,55,000 match the seed ACE and invoice data to the rupee; the Modern Residence over-run reads ₹3,13,600 (7,55,000 − 4,41,400); adding a Service ACE line moved Service planned and Purchase planned correctly; no horizontal scrolling at 1536px. `tsc --noEmit` clean.
+
+Files: `src/lib/utils/dashboard-charts.ts` (+ `.test.ts`), `src/hooks/use-dashboard-charts.ts`, `src/components/domain/dashboard-pies.tsx`, `src/components/domain/pie-chart.tsx` (compact mode, legend text), `src/components/ace/ace-nature.ts`, `ace-form.tsx`, `ace-table.tsx`, `src/types/domain/ace-item.ts`, `src/lib/api/adapters/ace-adapter.ts`. Docs: `OPEN_QUESTIONS.md` #95 (resolved) and #101, `DATA_MODELS.md`, `API_CONTRACTS.md`.
+
+## Interconnection audit: site updates, payments, MRCs, documents and progress all reach the customer (29 Nov 2026)
+
+Owner request (screenshot of a customer's portal): "make sure all these parts are interconnected — check that a site update uploaded shows to the customer login too — check all threads connected or not."
+
+**Method.** A fresh test customer (Thread Tester) was created and given a lead → customer → contract → accepted → auto-created project. Every action below was then done as admin in the running app, and the customer's portal was opened afterwards. A second customer (Rohan Verma) was opened to check that nothing leaks across customers.
+
+| Admin action | Customer portal result | Connected? |
+|---|---|---|
+| Contract sent and accepted | Contracts shows it as Accepted; project "Villa construction" appears in My Projects | Yes |
+| Site update posted (visible to customer ticked) | Site Updates feed shows it; Notifications and dashboard show "New site update…" | Yes |
+| Payment receipt of ₹2,50,000 recorded against the contract | Payments shows the receipt and total received; notification appears | Yes |
+| MRC created and issued | My Material Receipt Certificates lists it "Awaiting your response"; notification appears | Yes |
+| Customer accepts the MRC | Admin MRC list shows "Accepted"; the customer's notification clears | Yes |
+| Document uploaded with "Visible to customer" ticked | Documents shows it as Customer-visible | Yes |
+| Progress set to 40% from the Customer module | My Projects shows 40%; notification "progress updated to 40%" appears | Yes |
+| Admin project page | Contract value, received and outstanding amounts reflect the receipt; Documents (1) | Yes |
+| Another customer (Rohan Verma) signs in | Sees only his own Luxury Villa data — none of the above | No leakage |
+
+**One gap found and fixed — MRC could be issued to the wrong customer.** The MRC form let staff pick a customer and a project independently, so a certificate could be addressed to a customer who does not own the chosen project; it would then be invisible in the right customer's portal.
+
+- `mrc-form.tsx`: when a project is chosen, the Customer field is filled from the project's owner, with a hint ("Filled from the project — it belongs to …"), and a warning if staff change it to someone else.
+- `mrc-adapter.ts`: `create()` now refuses a customer/project mismatch with "This project belongs to a different customer. Issue the certificate to the project's customer so it reaches their portal." — so the rule also holds when a real backend replaces the mock (the backend should enforce the same check).
+
+**Observations, not changed (for the owner's decision):**
+
+- Site updates and documents are visible to the customer only when "Visible to customer" is ticked. Site updates default to ticked; documents default to unticked. This is intentional (documents can be internal) but worth confirming.
+- The Receipt form's contract dropdown lists contracts that have no project yet; such a receipt has no project label until the project exists.
+- Notifications are computed live (no read/unread state), as already documented on the Notifications page.
+
+Verified live; `tsc --noEmit` clean. Files: `src/components/mrc/mrc-form.tsx`, `src/lib/api/adapters/mrc-adapter.ts`.
+
+## Leads table: aligned actions, no sideways scrolling (27 Nov 2026)
+
+Owner screenshots of `/admin/leads`: the right-hand actions area looked ragged — each row held a different mix of Call, Email, a wide "Contract: Sent for Acceptance" button, View Customer, Convert and Edit, so buttons started at different positions, left large empty gaps and pushed the table past the screen width (the Lead column was cut off on the left).
+
+- **Contract status is now its own column** (status badge + contract number, linking to the contract; "Create Contract" button while pending; "—" for leads not yet converted). The badge reads "Sent" for *Sent for Acceptance* (full text on hover).
+- **Actions are four fixed icon slots** — Call · Email · Edit · Convert (or View Customer once converted) — with hover tooltips and aria-labels, so the icons line up at the same position on every row regardless of lead state. Users without write permission get blank spacers, not a shifted layout.
+- **Fits the screen.** Long cities and e-mails truncate with a tooltip; Source is hidden below 1700px and Assigned To below 1536px (both remain in the lead drawer). Measured live: no horizontal scroll at 1920, 1536 and 1366px widths (the 1280px width scrolls slightly); icon x-positions identical on all rows.
+- Mobile card layout unchanged.
+
+File: `src/components/leads/lead-table.tsx`. The same fixed-slot pattern can be applied to other list pages (Contracts, Customers, Projects) if wanted.
+
+## Staff cards show which projects a person is assigned to (27 Nov 2026)
+
+Owner request (screenshot of `/admin/staff`): "Assigned to 2 projects" gave only a count. The line is now a button that expands the card to list each assigned project — name, status badge, location and progress % — and every project links to its detail page (`/admin/projects/<id>`). Cards with no projects still read "Not assigned to any project". The list comes from the same `Project.assignedEngineerId` field the count already used, so nothing else changes; assignment is still made on the project page's "Assigned Engineer" selector.
+
+- `StaffCard` now takes `assignedProjects: Project[]` instead of a count; `admin/staff/page.tsx` groups projects by staff id.
+- Accessible disclosure (`aria-expanded`, keyboard operable, chevron rotates).
+- Verified live: Sana Iqbal's "Assigned to 3 projects" expands to 3 linked projects, Karan Mehta's to 2; clicking one opens the project page. `tsc --noEmit` clean.
+
+Files: `src/components/staff/staff-card.tsx`, `src/app/(internal)/admin/staff/page.tsx`.
+
+## Demo data now saved for every module (25 Nov 2026)
+
+Follow-up to the customer-portal fix: after asking whether previous mock data was intact, the owner asked for **all** modules to keep their data across reloads. Seed files in `src/data/mock/*` are unchanged; each mock adapter now mirrors its collections to `localStorage` (`brickbasket.demo.*`) through `adapters/persisted-state.ts`, starting from the same seed.
+
+- **Added** to 24 further adapters: ACE, Bank, BOQ rates, Broadcasts, Cost, Documents (+versions), DPR (+manpower, work items), Fixed assets, GRN (+lines), GSTR, Invoices, MRC (+lines), Payments, Purchase orders (+lines, approvals, audit), Requisitions (+lines, audit), RFQ (+lines, quotes), Schedule (+progress), Site updates, Staff, Stock, Store requisitions, Tax records, Vendors (+assessments, past work, documents), Wastage. Together with Leads, Customers, Contracts and Projects, every mutable collection is now saved.
+- **Bugs closed on the way.** The Documents city / contract-category filters read the seed contract list, so contracts created at runtime were never matched; they now read live contracts. The Ops metrics "projects over estimate" loop read the seed project list; it now uses the Projects adapter.
+- **Limits.** Uploaded file bytes are not saved (mock uploads are in-session object URLs), so a reloaded record keeps its file name but has no preview. If seed record ids change in a future release, the saved copy is discarded; a seed edit that keeps ids does not invalidate it, so use **Reset demo data** on the login page after editing fixtures.
+- Verified: `tsc --noEmit` clean; live — a BOQ rate edit at `/admin/pricing-content` persisted through a hard reload; all earlier pages load without runtime errors.
+
+## Customer could not see their sent contract in the portal (25 Nov 2026)
+
+Owner report: a customer account was registered with an e-mail, a lead with the same e-mail was created and converted, a contract was sent for acceptance — yet the customer's portal showed "No contracts yet".
+
+**Root cause.** Every portal page scoped its data with `record.customerId === session.user.id`. That only held for the fixed demo customer, whose login id was deliberately set equal to its Customer id. A self-registered login has an id like `u_reg_…`, while converting a lead creates a Customer `cust_…` — the two never matched, so the contract (and payments, MRCs, projects, notifications, search results) were filtered out. Compounding gaps found while tracing it: the project switcher also showed *every customer-less project* to customers; the Profile page used the login id; a duplicate Customer could be created for the same e-mail; the portal gave no hint when an account had no Customer record; staff could not tell whether a customer could even sign in; and all demo records (leads, customers, contracts, projects) vanished on reload while registered logins persisted.
+
+**Fix.**
+
+- **Identity link by e-mail.** New `lib/auth/customer-identity.ts` resolves the signed-in user to a Customer by e-mail (trimmed, case-insensitive). `useCustomerId()` / new `useCustomerLink()` return the resolved Customer id (still the "no session" sentinel while loading or unlinked, so lists can never fall through to "show everything"). Used by Contracts, MRC, Payments, Projects, Documents, Dashboard, the contract/MRC detail ownership checks (now a skeleton while resolving instead of a "no access" flash), Profile, Global Search and Notifications.
+- **Project switcher** no longer lists projects that have no customer.
+- **"Account not linked" notice** on every portal page when no Customer has the user's e-mail, naming the e-mail they are signed in with.
+- **No duplicate customers.** `CustomersAdapter.findByEmail`; direct create rejects an existing e-mail; lead conversion re-uses the existing Customer instead of creating a second one.
+- **Admin visibility.** Customer page shows a **Portal login active / Not registered on portal** badge; the Send-for-acceptance dialog warns when the customer has not registered with that e-mail.
+- **Demo data survives reload and works across tabs.** `adapters/persisted-state.ts` mirrors leads, lead activities, customers, contracts + audit, projects + progress log to `localStorage` (`brickbasket.demo.*`), with a seed fingerprint so changed fixtures discard stale copies. A **Reset demo data** link on the login page clears them.
+
+Verified live with the owner's exact flow: register `Test.Buyer@Example.com` (notice shown, nothing linked) → admin creates lead `test.buyer@example.com` → convert → create contract → send → hard reload (contract persists) → sign in as the customer → contract listed "Awaiting your response", opens, Accept works, project "Home construction" appears under My Projects, global search finds the contract number. `tsc --noEmit` clean.
+
+Files: `customer-identity.ts` (new), `use-customer-id.ts`, `use-portal-login.ts` (new), `persisted-state.ts` (new), `customer-link-notice.tsx` (new), `portal-login-badge.tsx` (new), `project-provider.tsx`, `profile/page.tsx`, `global-search-config.ts`, `notifications-adapter.ts`, `customers-adapter.ts`, `contracts-adapter.ts`, `leads-adapter.ts`, `projects-adapter.ts`, `use-leads.ts`, `contract-detail.tsx`, `mrc-detail.tsx`, `customer-detail.tsx`, `login-form.tsx`, portal `layout.tsx`.
+
+## Login sometimes landed on "You don't have access to this area" (25 Nov 2026)
+
+Owner screenshot: signing in as admin ended on `/dashboard/contracts` ("Your account (admin) doesn't include a role permitted here"). Cause: the login page honours `?next=` (the page the visitor was on when they signed out or were bounced to login). When a customer signed out on a portal page and an admin then signed in, the stale `next=/dashboard/...` sent the admin into the customer portal (and the reverse for a customer after an admin session). Fix: new `src/lib/auth/safe-next.ts` (`resolveNext`) — `next` is honoured only if it is an internal path that fits the signing-in role's area (`/admin…` for staff, `/dashboard…` for customers); otherwise the role's own home is used. It also rejects `//host` and absolute URLs. Applied to both sign-in paths in `login-form.tsx` and to `register-form.tsx`. Verified live: admin signing in with `next=/dashboard/contracts` (fresh login and already-signed-in) lands on `/admin`.
+
+## Dashboard pies rendered black in a browser with a stale stylesheet (25 Nov 2026)
+
+Owner screenshot: all pie slices black, legend swatches invisible. Cause: slices and swatches read `var(--pie-*)` from `globals.css`; a browser still holding a cached stylesheet without those variables resolves them to nothing (fill falls back to black, swatch background to transparent). Fixed by giving every `var()` in `pie-chart.tsx` a literal fallback (`var(--pie-accent, #2a78d6)` etc.), so the pies are correct even on a stale cache; dark-mode theming still works through the variables. Verified live (blue `rgb(42,120,214)` / grey `rgb(214,207,201)`). Hard-refresh (Ctrl+Shift+R) once to also pick up the new stylesheet.
+
+## Self-audit pass — flagged gaps closed + end-to-end walkthrough (23 Nov 2026)
+
+After the Final Query delivery the owner asked for everything to be re-checked step by step and any flagged gap fixed. Every admin module (Dashboard → Leads → Projects → Contracts → Documents → Customers → Vendors → ACE → Requirements → RFQ → PO → GRN → MR → Stock → Wastage → MRC → Schedule → DPR → Site Updates → Project Cost → Payments → Bank → Taxes → Fixed Assets → GSTR → Cost-to-Complete) was opened in the running app: no errors, no console errors. `tsc --noEmit --skipLibCheck` clean.
+
+- **Accepted contract now creates its Project.** `ContractsAdapter.respond` creates a Project (title, city/state, customer) when a contract with no project is accepted and links it. Verified live: new contract for the portal customer → sent → accepted → the customer's Projects page shows the new project at 0%, and the admin Projects list shows it with the contract value. (OPEN_QUESTIONS #98)
+- **GSTR sales fill in from customer receipts.** Receipts against accepted contracts produce sales rows automatically ("Auto from receipt"; GST 18% assumed inclusive; a manual row for the same contract + month wins). Verified live (Modern Residence: two receipts → two sales rows with correct taxable/tax split). (#96)
+- **RFQ lines without an ACE reference** are matched to the project's ACE item by description + unit, so Scope Qty / Balance for Ordering still show. (#97)
+- **Bug found in the walkthrough — contracts vanished.** With a project selected, the Contracts list and the Documents directory hid every contract not yet linked to a project (including brand-new drafts). Both now keep unlinked contracts listed.
+- **Originating Lead deep link.** The Customer page's lead link opens that lead's detail drawer (`/admin/leads?leadId=<id>`). Verified live. (#98)
+
+Files: `contracts-adapter.ts`, `gstr-adapter.ts`, `gstr-record.ts`, `gstr-table.tsx`, `use-order-balances.ts`, `admin/contracts/page.tsx`, `admin/documents/page.tsx`, `admin/leads/page.tsx`, `customer-detail.tsx`.
+
+## Owner "Final Query" — 12 corrections (Leads → Contracts → Customer, per-project items, RFQ balance, traceability, GSTR, UOM, Excel, Dashboard pies)
+
+The owner's Final Query document listed 12 points. Each was implemented, type-checked (`tsc --noEmit --skipLibCheck`, clean) and driven live in the running app.
+
+1. **Lead conversion is now an explicit checkbox.** Editing a lead has a **Converted lead** checkbox; ticking it and saving runs the lead→customer conversion. (`lead-form.tsx`, `lead-detail-drawer.tsx`, `/admin/leads`.)
+2. **Converted leads move to Contracts.** Converting navigates to `/admin/contracts?converted=<leadId>`, where a new **Converted leads — contract conversion** queue (`converted-leads-queue.tsx`, `use-lead-contract-links.ts`) lists each converted lead with *Create Contract* (pre-fills customer, city, title and the lead link via `/admin/contracts/new?leadId=…&customerId=…`) or the contract's status and *View Contract*. The Leads table shows the same contract status per lead.
+3. **Customer module reflects "contract generated" and updates.** Customer page: "N contracts generated" badge and, per contract, "Contract generated <date> · accepted <date> · N document(s) filed". Every contract page (admin and customer) now ends with a **Documents** and **Site Photographs** block (`contract-progress-updates.tsx`; customers only see `visibleToCustomer` records).
+4. **Accepted Cost Estimate is per project.** Items are grouped into one section per project with a **Project Total** (flat mode shows a page total only for a single project).
+5. **RFQ shows Scope Qty and Balance for Ordering.** New columns RFQ Qty / Scope Qty / Balance for Ordering and an "Exceeds balance" badge (`use-order-balances.ts`, `rfq-comparison-table.tsx`).
+6. **Project is selected once.** With a project chosen in the top bar, per-page project filters are hidden and create forms default to / lock that project (17 filters, 15 forms; Contracts and Documents directories keep their filter because contracts and leads pre-date a project).
+7. **Payments and receipts are traceable.** `PaymentTable` gains a **Traced To** column (contract / invoice → PO) with links.
+8. **GSTR is fed from GRN.** `GSTRAdapter` derives purchase entries from every GRN not yet covered by a manual entry (taxable value from received qty × PO rate, GST per PO), labelled "Auto from GRN"; `GSTRRecord.source` (`manual` | `grn`) added.
+9. **Unit of Measurement is a dropdown** everywhere (`ui/uom-select.tsx`: contract lines, MRC lines, material requirements, DPR work items, schedule activities, wastage), using the same 11 units as ACE; legacy free-text values are normalised.
+10. **All list data downloads to Excel.** New dependency-free real `.xlsx` writer (`lib/utils/export-xlsx.ts`, bold header, frozen row, filter, numeric cells) and generic record→sheet mapper (`lib/utils/export-records.ts`: ids → names, dates, enums, computed *Line Items Total*), behind a shared `ExportExcelButton` on 25 pages (contracts, customers, leads, projects, staff, POs, vendors, GRN, MRC, requisitions, RFQs, stock, wastage, DPR, schedule, site updates, documents, GSTR, taxes, bank, fixed assets, project cost, invoices, vendor payments, receipts) plus the customer portal's Payments and Contracts. The ACE export moved from CSV to `.xlsx`. Exports honour the active filters and include all pages, not just the visible one. Verified: GRN, contracts, invoices and GSTR files download and open as valid workbooks.
+11. **Dashboard pie charts** (`dashboard-pies.tsx`, `pie-chart.tsx`, `use-dashboard-charts.ts`): Project value (total under progress → completed vs balance), Purchase (planned vs done), Supply (planned vs completed), Service (planned vs completed). They follow the top-bar project selector. Definitions are in OPEN_QUESTIONS #95.
+12. **Customer module re-checked** against the requirement (payments, progress %, photographs, contracts, documents) — gaps closed by items 2, 3 and 7 above.
+
+**Files touched (main):** `lib/utils/export-xlsx.ts`, `export-records.ts`, `components/domain/export-excel-button.tsx`, `pie-chart.tsx`, `dashboard-pies.tsx`, `components/ui/uom-select.tsx`, `hooks/use-dashboard-charts.ts`, `use-order-balances.ts`, `use-lead-contract-links.ts`, `gstr-adapter.ts`, `payment-table.tsx`, `ace-table.tsx`, `customer-detail.tsx`, plus the list pages and forms listed above.
+
+## Cost Estimator "Print Estimate" now prints only the estimate summary (1 page, not 17)
+
+Owner report: the browser print dialog opened from the Home page Cost Estimator showed "Total: 17 pages" — the estimate summary was correct on page 1, but the rest of the one-page Home site still occupied pages after it.
+
+- **Cause**: the scoped-print CSS in `src/app/globals.css` hid everything else with `visibility: hidden`, which keeps the hidden elements' layout space, so the full-height page still paginated into ~17 sheets.
+- **Fix**: while `body.print-scope-active` is set, every element that is neither the scoped summary, inside it, nor an ancestor of it is now `display: none`; the ancestors are flattened (static, auto height, no margin/padding/overflow) and the summary is `position: static`, so it flows at the top of page 1. Screen rendering and ordinary Ctrl+P elsewhere are unchanged.
+- Verified live with print-media emulation: document height 10169px → 720px, PDF page count 12 → 1.
+
+## Replaced five public-site images with the owner-supplied renders (cropped to 4:3)
+
+Owner supplied better renders for the Home page's "Why Choose BrickBasket?" image and the Featured Projects cards, and asked for slight cropping where needed.
+
+- **Replaced**: `public/images/why-us-construction.jpg` (BrickBasket construction-at-sunset render), and `public/images/projects/` `commercial-complex.jpg`, `luxury-villa.jpg`, `modern-residence.jpg`, `premium-interiors.jpg`.
+- **Cropping**: the Luxury Villa, Modern Residence and Premium Interiors files were delivered as rounded "card" screenshots (cream margin, rounded corners, and for two of them the title/city/tag text baked in). Each was cropped to just the photo, inset past the rounded corners, then trimmed to 4:3 (the site's card/frame ratio) so nothing important is cut by `object-cover`. Commercial Complex and the Why Choose render were clean 3:2 files, trimmed to 4:3 keeping the BrickBasket sign / crane and banner in frame. All saved as 90-quality progressive JPEGs.
+- **Not changed**: `hero-building.jpg` and `about-interior.jpg` (no replacement supplied) — `docs/OPEN_QUESTIONS.md` #66 updated.
+- Verified live on the Home page: all four project cards and the Why Choose image load the new files at 4:3.
+
+## Customer Module wired to every module that references a customer; open-question backlog items closed
+
+Owner asked for everything to be connected to the Customer module and checked for interconnection, then for the fixable items from the open-questions PDF to be fixed. Verified live (Admin and the Customer portal) and with a clean full `tsc --noEmit --skipLibCheck`.
+
+- **New `src/components/customers/customer-link.tsx`** — a customer name rendered as a link to `/admin/customers/[id]`, shown only to viewers with `customers:read` (customers in the portal get plain text, so no admin links leak). Wired into Payments/Receipts, the Receipts-tab Portfolio and Outstanding panels, GSTR sales rows, MRC list and detail, the Documents contract directory, Project cards and the Project detail "Client Details".
+- **Customer detail page** now also shows the **Originating Lead** (source, city, received date, current status, link to Leads), **Contracts & Billing** (per-contract value/received/status plus an accepted-contracts roll-up of value, received, outstanding, and an "outstanding" badge), **Material Receipt Certificates** and **Documents** filed against the customer's contracts.
+- **`DocumentsAdapter.list`** gained a `customerId` filter (resolved through `Contract.customerId`).
+- **Seed data**: contracts `contract_9`/`10`/`11` for Riverside Apartments, Heritage Resort and Gorakhpur Business Park (each had a project and customer but no contract); receipts `pay_5`–`pay_11` against contract_7/8/9/10; Harish Chandran's declined contract no longer points at Rohit Malhotra's project. All `customerId` values in the seed set were checked and resolve to real customers.
+- **Server-shaped Customers list** (OQ #80): `CustomersAdapter.listPaged` + `useCustomersPage`; `/admin/customers` no longer filters in memory.
+- **`Document.projectId` removed** (OQ #74): the project is always read through the contract.
+- **Session-expiry warning + toast system** (OQ #18, #41a): dependency-free `ToastProvider`/`useToast`; `SessionExpiryWarning` shows a persistent toast 5 minutes before expiry with "Stay signed in" (`AuthAdapter.extendSession`).
+- **Found already resolved** (stale log rows): #44 (Project adapter exists) and #83 (duplicate component gone).
+- **Deliberately not done**: #82 cost-weighted progress — needs a per-activity cost/BOQ link that does not exist and would move every project's %.
+- **Docs**: this entry; `docs/OPEN_QUESTIONS.md` rows #18, #41, #44, #74, #80, #82, #83 updated and #94 added.
+
+## Modern Residence end-to-end interconnection audit (Leads → Dashboard) — seed-data and UI gaps fixed
+
+Owner asked for the Modern Residence project to be walked live from Leads through to the last Dashboard section and for every gap in how modules connect to be listed and fixed. Everything below was found by driving the running app (Admin — Aditi Sharma) and fixed at the source.
+
+- **Material Requisition Confirmations (`mrc.ts`)** — `mrc_2` and `mrc_4` (Modern Residence) were owned by the generic `u_customer`; they now belong to `cust_modern_residence`. Added `mrc_6` (BB-MRC-2026-006, issued, Luxury Villa, wardrobe + switches/sockets) so the `u_customer` portal still has an issued MRC to accept or decline.
+- **Site Updates (`site-updates.ts`)** — poster IDs/names pointed at users who do not exist (`u_site_engineer`/Ramesh Yadav, `u_project_manager`/Anita Sharma); remapped to `u_engineer`/Sana Iqbal and `u_pm`/Karan Mehta. The Modern Residence update is now dated 11 Sept 2026 and describes ground-floor brickwork, matching the Schedule.
+- **Leads (`leads.ts`)** — `lead_seed_2` (Rohit Malhotra) was still "New" although `cust_rohit_malhotra` exists with source "From Lead"; now Converted, so Leads shows "View Customer" and the Dashboard "New Leads" tile reads 3 instead of 4.
+- **GRN table (`grn-table.tsx`)** — the PO column showed the raw PO id; it now resolves to the PO number (BB-PO-2026-001).
+- **Sidebar (`sidebar.tsx`)** — the Dashboard and portal-home links used prefix matching and stayed highlighted on every page; they are now exact-match only.
+- **Project progress seed (`projects.ts`)** — `proj_modern_residence.progressPercentage` 15 → 43 so the Projects list, Project detail, Customer page and Schedule all agree; Project detail caption now says progress is kept in sync from the Schedule.
+- **Stock Statement (`stock-entries.ts`)** — sand supplier renamed to an existing vendor (Deccan Building Materials); added cement rows 21 Jul (`stock_15`) and 21 Aug (`stock_16`, issued against MR-0001) so the ledger reflects the requisition. Stock remains a manually maintained ledger by design (OPEN_QUESTIONS #32).
+- **GSTR (`gstr-records.ts`)** — taxable value/tax now tie to the vendor invoices they cite (VINV-2026-041 ₹4,50,000/₹81,000; VINV-2026-058 ₹2,10,000/₹37,800, period 2026-08).
+- **Project Cost (`cost-entries.ts`)** — Modern Residence budget/actual rows rescaled (₹48,75,000 / ₹49,55,000) so they are in proportion to the ₹79,88,400 contract value.
+- **Customer progress card (`customer-project-progress.tsx`)** — project name is now a link to the project detail page.
+- **Deliberately not changed**: automatic stock postings from MR/Wastage/GRN (owner-confirmed manual ledger); Cost-to-Complete vs Project Cost Accounting (different computation by design); Dashboard not following the topbar project selector and having no attention items for unpaid vendor invoices/draft MRCs; minor seed oddities (no originating lead for Modern Residence — customer is "Direct").
+- **Docs**: this entry; `docs/OPEN_QUESTIONS.md` row #93.
+
+Verified live: MRC list, GRN, Site Updates, GSTR, Project Cost, Stock, Leads, Customers, Projects list/detail, Schedule (43%), Cost-to-Complete and Dashboard (New Leads 3) — no console errors. A full `tsc --noEmit` could not finish on the mounted drive in this environment; run `npm run typecheck` and `npm test` natively.
+
+## Disabled Reports & Analytics, admin-composed Notifications broadcasting, and the Settings nav item — restoring the admin Dashboard/nav to the owner writeup
+
+Owner, after reviewing the admin area, asked to "restore every aspect of dashboard as per the writeup, undo / comment reports and analytics, notifications and settings" — and to do it so a future "restore" request could be handled comfortably. All three modules trace back to `claude/REFERENCE_SITE_ADMIN_AUDIT.md` — an audit of a demo site the owner built themselves *before* the formal Master Frontend Prompt / Owner Requirements writeup existed, not an owner-supplied requirement — and were never in the writeup's own Part 20 route list. Nothing was deleted: every type, adapter, mock record, page component, and nav entry for all three still exists in the repo untouched; each is just skipped at render time behind a flag.
+
+- **New `src/lib/constants/feature-flags.ts`** — three booleans, each with a header comment naming every call site that checks it: `ADMIN_REPORTS_ENABLED`, `ADMIN_NOTIFICATIONS_BROADCAST_ENABLED`, `ADMIN_SETTINGS_ENABLED`. All three are `false`. Flipping one back to `true` is the entire restore — nothing else needs to change.
+- **`src/components/shell/nav-config.ts`** — the "Reports & Analytics" (Project Management group), "Notifications", and "Settings" (Other group) sidebar links are now each a conditional spread keyed on their flag, instead of a plain array entry. With all three `false`, none of the three render in the admin sidebar.
+- **`src/app/(internal)/admin/reports/page.tsx`** and **`src/app/(internal)/admin/notifications/page.tsx`** — each page's default export now returns an `EmptyState` ("… is currently unavailable — This module has been temporarily disabled by the admin team.") before reaching its existing `PermissionGuard`, while its flag is `false`. Visiting either route directly shows this placeholder instead of a 404 or a broken page — nothing underneath it (the real content, the `PermissionGuard`, the data hooks) was touched.
+- **`src/lib/api/adapters/notifications-adapter.ts`** — the one genuinely entangled piece: `NotificationsAdapter.getForUser()` used to fold sent broadcasts straight into the shared, computed notification feed that also powers the Topbar bell, `/dashboard`, `/dashboard/notifications`, and the admin Dashboard's own "Needs your attention" section. That fold-in block is now wrapped in `if (ADMIN_NOTIFICATIONS_BROADCAST_ENABLED)`, so all four of those surfaces are back to showing only the writeup-era computed categories (Schedule, Taxes & Statutory, Purchase Orders, Requisitions, Leads, Contracts, etc.) — no `"broadcast"` category items anywhere, with no other change to how those categories are computed.
+- `/admin/settings` has no page behind it either way — `claude/REFERENCE_SITE_ADMIN_AUDIT.md` already recorded it as never built — so gating its nav link is the entire change for that one.
+- **Docs**: this entry; `docs/OPEN_QUESTIONS.md` row #92.
+
+Verified live (Admin — Aditi Sharma): the sidebar's "Project Management" group now ends at "Staff" and "Other" now shows only "Cost Management"/"Pricing & Packages Content" — no Reports & Analytics, Notifications, or Settings links anywhere. The Dashboard's 10 metric cards and "Needs your attention" list (8 items) show only computed categories, and the Topbar bell's 20-item feed is the same — no broadcast items in either. Navigating directly to `/admin/reports` and `/admin/notifications` shows the "currently unavailable" placeholder, no console errors. A full `tsc --noEmit` could not be completed in this session — this device's mounted drive makes a whole-project typecheck take longer than any single command in this environment is allowed to run — so this pass was instead verified by direct inspection of every edited file (import correctness, bracket/brace balance, and the `NavItem`/`PermissionKey` types the new conditional entries must satisfy) plus the live walkthrough above; a full `npm run typecheck` on a normal connection is still recommended before this ships.
+
+## Expanded the shared line-item Category list (Civil/Electrical/.../Other) with the fuller BOQ trade taxonomy
+
+Owner was creating a new contract, saw the line-item Category dropdown (Civil, Electrical, Plumbing & Sanitary, Mechanical, Finishing, Labour, Design & Consultancy, Other — the Part 15 Finance/Cost Accounting category set, reused for internal consistency since the master prompt never named a line-item-specific list), and asked for "all category option" alongside the existing 8. Resolved additively: kept all 8 existing values unchanged and appended 9 more trade-specific categories — Earthwork, RCC, Masonry, Plaster, Flooring, Painting, Waterproofing, Joinery, External Works — taken from the fuller BOQ-style taxonomy already surfaced from the owner's own reference Excel packs (`claude/OWNER_EXCEL_PACKS_ANALYSIS.md`'s Command Center "Lists" sheet, flagged but left unstarted at `docs/OPEN_QUESTIONS.md` #87(c)). "Other" stays last so it still reads as the catch-all.
+
+- **`ContractCategory`** (`src/types/domain/contract.ts`) gained the 9 new values — purely additive, nothing renamed or removed, so no seeded data needed touching.
+- **`CONTRACT_CATEGORY_CONFIG`/`CONTRACT_CATEGORY_ORDER`** (`src/components/contracts/contract-category-config.ts`) — the single source of truth every consumer renders from — updated with labels and the new order.
+- This type is shared by **four modules**, all of which now show the full 17-category list consistently with zero per-module changes beyond their inline Zod validators: Contract line items (`contract-form-schema.ts`), Accepted Cost Estimate (`ace-form.tsx` — its own category field and filter dropdown), Project Cost Accounting (`cost-form.tsx`), and Cost-to-Complete (reads the same config, no form of its own). Each of the three create/edit forms had its own inline `z.enum([...])` literal (not derived from the shared type) that needed the same 9 values added, or validation would have rejected the new choices even though the dropdown offered them — caught by `tsc --noEmit`, not left for a runtime surprise.
+- **Deliberately not touched**: `DPRWorkCategory` (Daily Progress Report's own 4-value work-item category: civil/electrical/plumbing_sanitary/finishing) — a separate, independently-scoped type that happens to share some labels, not derived from `ContractCategory` and not part of what the owner was looking at.
+- **Docs**: this entry; `docs/OPEN_QUESTIONS.md` row #91 updated with this follow-up (it already covered the Schedule-progress-sync work from the same session).
+
+Verified: `tsc --noEmit` clean; confirmed live — the Contract line-item Category dropdown now lists all 17 options in order, and Accepted Cost Estimate's own category field and its filter dropdown show the identical 17-option list, proving the single shared config change reached every consumer.
+
+## Made Project progress fully automatic from Schedule — and fixed the Schedule page's own "Overall Progress" readout going stale
+
+Owner asked whether anything could be done to improve how `Project.progressPercentage` connects to the Schedule module. The existing design required a staff member to visit the Customer page and click "Use this value" to accept the Schedule-computed suggestion before the Projects list, project detail page, or customer portal would reflect it — owner chose "fully automatic": Schedule progress should recalculate and write through to `Project.progressPercentage` everywhere, with no manual accept step. While verifying this live, the owner also caught a second, separate bug: the Schedule page's own "Overall Progress" readout stayed stuck at an old percentage after editing an activity's progress on that same page.
+
+- **Schedule page "Overall Progress" staleness (bug fix).** `ScheduleOverallProgress` was doing its own independent data fetch (`useScheduleBasedProgress(projectId)`) rather than reusing the Schedule page's already-loaded, already-fresh `result.items`/`progressByActivity` — two sources of truth for the same number, only one of which the page kept current. Fixed by making the component purely presentational (`progress: ScheduleBasedProgress | null` prop, no fetching of its own) and computing that value in the parent (`schedule/page.tsx`) via `useMemo` from the exact data the Gantt chart and activity table below it already use — it can no longer drift out of sync with what's on screen. Verified live: recorded progress on all 8 of Modern Residence's activities one at a time and watched Overall Progress climb correctly after every edit (43% → 49% → 52% → … → 100%), matching the activity table throughout.
+- **Automatic Schedule → `Project.progressPercentage` sync.** `ScheduleAdapter` (`src/lib/api/adapters/schedule-adapter.ts`) gained a private `syncProjectProgress(projectId, actor)`, called after every mutation that can change an activity's progress — `create`, `update`, `addProgress`, `upsertProgressFromSource`, and `removeProgressBySource` (which gained an optional trailing `actor` param for this; `dpr-adapter.ts`'s one call site now passes its real actor instead of leaving it implicit). It recomputes `computeScheduleBasedProgress` across the project's activities and, when the result differs from the stored value, writes it straight into `Project.progressPercentage` via the existing audited `projectsAdapter.update(..., { source: "schedule_computed" })` path — so the `ProjectProgressLogEntry` audit trail (`manual` vs `schedule_computed`) is preserved, not replaced. No circular-import risk: `schedule-adapter.ts` importing `projectsAdapter` is the same one-directional composition pattern already used elsewhere in this codebase (DPR → Schedule, Cost-to-Complete → RFQ/PO/ACE); `projects-adapter.ts` has no reverse import.
+- **Customer page manual step removed.** `CustomerProjectProgress`'s "Use this value" button (and its `handleUseComputed` handler) are gone — there's nothing left to accept, since Schedule now writes through the moment someone updates it there. A lingering mismatch between the Schedule-computed figure and the stored one on that page now just means someone manually overrode it after the last automatic write, shown as a passive note instead of an action button.
+- **Docs**: this entry; `docs/OPEN_QUESTIONS.md` row #91.
+
+Verified live, end-to-end, through the actual UI rather than just source review: logged in as Admin (Aditi Sharma — a hard reload resets this in-memory demo's mock state, so the whole pass had to be redone from seed once after a session login redirect), recorded 100% progress on all 8 of Modern Residence's Schedule activities (Overall Progress on the Schedule page correctly reached 100%), then navigated to `/admin/projects` via the in-app sidebar link — never a hard page reload, which would have reset the in-memory mock store and silently hidden the very update being verified — and confirmed Modern Residence's card showed **100%**, up from its seed value of 15%, with no visit to the Customer page and no "accept" step anywhere. The sync is keyed on `projectId`, not hardcoded to one project, so the same mechanism applies to every project.
+
+## Fixed cross-module interconnection gaps (Leads/Customers, Projects/Site Updates, Contracts)
+
+Owner asked to audit whether every module is genuinely interconnected, after noticing a Kanban-converted lead ("Anjali Menon") never showed up anywhere as a Customer. Audited every cross-module FK relationship in the type system (37 distinct `*Id` fields) and every mock-data record that sets one (768 references checked with a purpose-built regex cross-checker — see `claude/fk_audit.py`'s results, not committed, run against the live data) — the mock dataset itself has zero orphaned/dangling references (2 flagged hits were legitimate: `ContractAuditEntry.actorId` can be a customer id when the customer themself accepts/declines, which the checker's field map hadn't accounted for). The real gaps were all in the UI layer, not the data:
+
+- **Lead -> Customer conversion had two silent bypasses.** `useConvertLeadToCustomer()` (create the Customer, then transition the lead) is the one correct path, used by the Leads table's "Convert" button and the detail drawer's "Convert to Customer" button — but both the Kanban board's per-card status `<Select>` and the detail drawer's own inline status `<Select>` let a lead reach `"converted"` through the bare `transition()` call instead, which only flips `Lead.status` with **no Customer ever created**. Reproduced live: moving "Anjali Menon" to Converted via the Kanban dropdown left her converted with no matching record anywhere in Customers/Contracts/Projects. Fixed both (`app/(internal)/admin/leads/page.tsx`'s `handleKanbanStatusChange`, `lead-detail-drawer.tsx`'s new `handleStatusSelectChange`) by routing a move to `"converted"` through the same confirm-and-create flow the Table/Drawer buttons already use, instead of a second, divergent path to the same status.
+- **A converted lead had no way back to the Customer it became.** Once converted (via any path), the Leads table row and detail drawer dead-ended at "Edit" — nothing pointed at the resulting Customer record. Added a `customerIdByLeadId` lookup (`leadId -> Customer.id`, built once from `useCustomers()`'s existing `leadId` reverse-pointer) threaded into `LeadTable` and `LeadDetailDrawer`; a converted lead with a resolvable customer now shows a "View Customer" link straight to it.
+- **The Project detail page's "Open Site Updates module ->" link lost the project.** Site Updates' own list page seeds its project filter from the shared topbar Project Selector (`ProjectProvider`) on load — but the link/card click on a project's "Progress Updates" tab never synced that shared selection first, just a bare `router.push`/`<Link href>`. Reproduced live exactly as reported: viewing Heritage Resort's project page while the topbar selector was still on Commercial Complex, then clicking through, landed on Commercial Complex's Site Updates feed, not Heritage Resort's. Fixed by calling the shared `useProjectContext().setSelectedId(projectId)` before navigating (`app/(internal)/admin/projects/[id]/page.tsx`) — confirmed live the topbar and the Site Updates filter both now read "Heritage Resort" after the click.
+- **Contract detail never linked to its own Customer or Project.** `Contract.customerId`/`.projectId` both exist on the data model, but `ContractDetail` only ever showed the customer's name as plain text and never mentioned the project at all — a dead end for an admin wanting to jump to either. Added "View Customer"/"View Project" links under the contract title (admin perspective only — the customer portal has no `/dashboard/customers/[id]` or `/dashboard/projects/[id]` detail route to link to). Confirmed live on `contract_2` (Luxury Villa — Interior Fit-Out Addendum): both links resolve to the real `u_customer`/`proj_luxury_villa` records.
+
+Not changed, flagged for awareness: the Customer detail page's "From Lead" badge is still a plain badge, not a link back to the originating Lead — there's no dedicated `/admin/leads/[id]` route to link to (Lead detail is drawer-only within `/admin/leads`), so closing this would need the Leads page to support deep-linking a drawer open via a query param, a larger change left for a future pass.
+
+Verified: `tsc --noEmit` and `eslint .` both clean after every edit; all four fixes confirmed live end-to-end (screenshots/traces in session), not just read from source.
+
+## Added Admin-composed broadcast notifications (`/admin/notifications`)
+
+Following `claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #3/#6: the existing notification feed (`useNotifications`/`NotificationsAdapter`) is entirely computed — "does this already-existing record need attention" — with no way for an admin to compose and push an arbitrary message. Added as the deliberate complement, not a replacement.
+
+- **`BroadcastNotification`** (new entity, `src/types/domain/broadcast.ts`) — the one genuinely persisted record in the Notifications module; everything else stays a pure render-time derivation. `audience: "all" | "customers" | "staff" | Role` stops at role-level granularity rather than a per-user picker, since there's no backend user directory to pick individual recipients from (only 8 demo personas).
+- **`BroadcastAdapter`/`MockBroadcastAdapter`** (`src/lib/api/adapters/broadcast-adapter.ts`): `list`, `create`. Mock data (`src/data/mock/broadcasts.ts`): two seeded examples (one `"all"`, one `"staff"`) so the sent-history list and the folded-in feeds aren't empty on first load.
+- **`NotificationSeverity`** gained `"success"` (`src/types/domain/notification.ts`) — the reference site's composer offers four severities (Info/Success/Warning/Alert); "Alert" reuses the existing `"urgent"` value rather than adding a fifth nothing else produces.
+- **`NotificationsAdapter.getForUser()`** now also fetches every `BroadcastNotification` and folds in the ones whose `audience` matches the viewing user (new `"broadcast"` category, id `broadcast:<id>`) — the exact same feed every computed rule already contributes to, so a sent broadcast shows up in the topbar bell, `/dashboard`, `/dashboard/notifications`, and `/admin`'s "Needs your attention" section with zero changes to any of those four consumers.
+- **`/admin/notifications`** (`src/components/notifications/broadcast-form.tsx`, gated on `notifications:broadcast` — `admin` only): Send To / Notification Type / Title / Message / Send, plus a "Sent" history list below it.
+- **Docs**: this entry; `docs/NOTIFICATIONS.md`, `docs/DATA_MODELS.md`, `docs/API_CONTRACTS.md`, `docs/MODULES.md`, `docs/ROUTES.md`, `docs/ROLES_AND_PERMISSIONS.md` updated to match.
+
+Verified: `tsc --noEmit` and `eslint .` both clean; confirmed live — sent a new "All Customers"/Alert broadcast and watched it appear instantly at the top of the Sent list with the right badge/audience/timestamp; then, using the two seeded broadcasts (`audience: "all"` and `audience: "staff"`), confirmed the `"all"` one appeared on the customer persona's `/dashboard` feed under "Announcement" while the `"staff"`-only one correctly did not; no console errors.
+
+## Added a Reports & Analytics page (`/admin/reports`)
+
+Following `claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #5: no portfolio-wide reporting surface — financial and operational totals existed but each was scattered across its own module page (Payments' Portfolio tab, Projects, Leads, Staff), with no single "how's the business doing" view and no admin-facing per-staff workload rollup.
+
+- **`/admin/reports`** (`src/app/(internal)/admin/reports/page.tsx`) — gated on the existing `reports:read` permission (held by `admin`, `project_manager`, `finance` — reserved for this exact gap by the Projects-module pass, so no permission changes were needed). Four `MetricCard` stat tiles (Total Contract Value, Collected, Active Projects, Lead Conversion) plus two panels: Project Portfolio Status (a bar per `ProjectStatus`, count and share of total) and Staff Workload (a bar per staff member, sorted by assigned-project count descending).
+- **No new data model or adapter** — this page is a pure read-side composition of data already modeled and fetched elsewhere: `getPortfolioTotals` (added for the Payments Portfolio tab) supplies the two money figures; Active Projects counts `Project.status === "in_progress"`; Lead Conversion is `converted / total` over every lead ever logged (`useLeads` with a page size large enough to cover all of them, since the leads list is normally paginated); Staff Workload reuses the same `assignedEngineerId`-counting approach already verified correct on the `/admin/staff` page, just sorted and bar-charted instead of shown per-card.
+- **Docs**: this entry; `docs/MODULES.md`, `docs/ROUTES.md`, `docs/ROLES_AND_PERMISSIONS.md` updated to match.
+
+Verified: `tsc --noEmit` and `eslint .` both clean; confirmed live — Total Contract Value (₹4,09,05,400) and Collected (₹7,00,000) match the already-verified Portfolio Payments tab totals exactly; Active Projects (4) matches the Project Portfolio Status panel's own "In Progress" count; Lead Conversion (14%) is 2 of 14 leads; Project Portfolio Status shows all four statuses (Planning 1, In Progress 4, On Hold 1, Completed 0) summing to 6 projects; Staff Workload lists all 9 staff with Sana Iqbal (3) and Karan Mehta (2) on top, matching the Staff module's already-verified counts exactly; no console errors.
+
+## Added a Staff Management module (`/admin/staff`)
+
+Following `claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #2/#4: no `/admin/staff` route, no staff list/add-staff page, no way to see a staff member's current workload — engineers/contractors existed only as demo login personas with roles.
+
+- **`StaffMember`** (new entity, `src/types/domain/staff.ts`) — deliberately kept separate from the `DEMO_USERS` login fixture rather than extending it: a real backend keeps staff/employee records and login accounts in separate tables, and the reference site's own "Add Staff Member" form never collects a password either. `roles: Role[]` reuses this app's own 8-role model (minus `customer`) rather than the reference site's narrower Engineer/Contractor/Admin vocabulary, and allows more than one role per staff member (see `staff_lina_thomas` in the mock data).
+- **`StaffAdapter`/`MockStaffAdapter`** (`src/lib/api/adapters/staff-adapter.ts`): `list`, `get`, `create`, `update`. Mock data (`src/data/mock/staff.ts`): the 7 existing demo login personas (ids deliberately reused — `u_pm`, `u_engineer`, etc. — so `Project.assignedEngineerId`/`Lead.assignedTo` keep resolving to the same person's Staff profile) plus 2 extra staff with no corresponding login, to prove the module isn't limited to one person per role the way the login fixture is.
+- **`src/hooks/use-staff.ts`**: `useStaffDirectory`, `useCreateStaffMember`, `useUpdateStaffMember`.
+- **`/admin/staff`** (`src/components/staff/staff-card.tsx`, `staff-form.tsx`): card grid (name, role badges, email/phone as real `mailto:`/`tel:` links, assigned-project count), search + role filter, "Add Staff Member" / per-card "Edit" (role picker is a checkbox group, not a single-select, since a staff member can hold more than one role — multiple checkboxes sharing one react-hook-form `register("roles")` name collect into a string array natively). Route and nav entry (`ADMIN_ROUTES.staff`, the "Staff" nav item) already existed from the Projects-module pass; this is what fills the route in.
+- **No new "Assign Staff" modal** — assigning a staff member to a project is still the existing `/admin/projects/[id]` inline single-assignee "Assigned Engineer" selector; the Staff module's per-card "assigned to N projects" count is computed client-side by counting `Project.assignedEngineerId` matches, not a new multi-select data model.
+- **Extracted a shared `ROLE_LABELS`** (`src/lib/permissions/role-labels.ts`) — this staff card/form needed role display names, and found the exact same `Record<Role, string>` map already duplicated once between `login-form.tsx` and `user-menu.tsx`; a third call site made collapsing it into one source of truth worthwhile. Both existing files now import it instead of defining their own copy — no behavior change.
+- **No permission changes needed** — `staff:read`/`staff:write` already existed, reserved for this exact gap by the Projects-module pass.
+- **Docs**: this entry; `docs/DATA_MODELS.md`, `docs/API_CONTRACTS.md`, `docs/ROUTES.md`, `docs/MODULES.md`, `docs/ROLES_AND_PERMISSIONS.md` updated to match.
+
+Verified: `tsc --noEmit` and `eslint .` both clean; confirmed live — all 9 seeded staff render with correct role badges (including both of Lina Thomas's roles) and correct per-staff assigned-project counts matching `mock/projects.ts`'s `assignedEngineerId` values exactly (Karan Mehta: 2, Sana Iqbal: 3, everyone else: 0); "Add Staff Member" created a new staff record that immediately appeared in the grid; editing that record (adding a phone number) saved and rendered as a working `tel:` link; the role filter correctly narrowed the grid to exactly the 4 site engineers (including the multi-role and newly-created ones).
+
+## Added a portfolio-wide Customer Payments view (Portfolio tab)
+
+Following `claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #3: `/admin/finance/payments` had no Total/Collected/Outstanding rollup and no per-project view across the whole customer-receipts side — only a filterable ledger (Receipts tab) and the narrower `OutstandingContractsPanel` (accepted contracts with a balance only). Added as a third tab on the same page rather than a new route — same underlying `Payment`/`Contract` data, just a portfolio-level rollup instead of a ledger.
+
+- **`getProjectPaymentsSummaries`/`getPortfolioTotals`** (`src/components/payments/payment-math.ts`) — pure functions, reusing `getProjectValue`/`getProjectTotalReceived`/`getContractValue`/`getTotalReceivedForContract` rather than re-deriving the same sums. `getProjectPaymentsSummaries` returns one row per `Project`, sorted by outstanding amount descending, plus a synthetic trailing "Not linked to a project" row for any accepted contracts with no `projectId` (confirmed this is a real case in the mock data — `contract_4`, accepted, never linked to a `Project`) so the rows always add up to the portfolio totals instead of silently dropping that money.
+- **`CustomerPaymentsPortfolio`** (`src/components/payments/customer-payments-portfolio.tsx`) — three `MetricCard` stat tiles (Total Contract Value / Collected / Outstanding) plus one row per project (customer, progress bar, value/received/outstanding, status pill: No Contract Yet / Unpaid / Partially Paid / Fully Paid). Self-fetches `useProjects`/`useCustomers` for names, same pattern as `OutstandingContractsPanel`.
+- **Deliberately no "Overdue" stat card** — this app has no payment due-date concept anywhere on `Contract`/`Payment` (an auto-generated milestone schedule, gap #8, would be needed first, and is a separate, optional, not-yet-built convenience); showing an "Overdue" figure without one would be fabricated, not computed.
+- **`/admin/finance/payments`**: new `allAcceptedContractsQuery` (every accepted contract, unfiltered by project — deliberately separate from the existing `acceptedContractsQuery`, which still follows the Receipts tab's own project selector) feeds the new tab alongside the already-unpaginated `useCustomerReceipts()`.
+- **No type or adapter changes** — built entirely from data already modeled and already fetched elsewhere on this page.
+- **Docs**: this entry.
+
+Verified: `tsc --noEmit` and `eslint .` both clean; confirmed live against the seed data — stat cards (₹4,09,05,400 / ₹7,00,000 / ₹4,02,05,400) and every project row's value/received/outstanding/% matched hand-computed totals exactly, the sort order (Commercial Complex → unlinked Duplex contract → Modern Residence → Luxury Villa → three zero-value projects) was correct, and the "Not linked to a project" row correctly resolved to the one customer (Arjun Kapoor) behind that unlinked contract.
+
+## Added "Convert Lead to Customer" and Call/Email/Convert quick actions to the Leads table
+
+Following the `claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap analysis (gaps #6 and #8, re-verified against the actual code before building anything — `Lead` already had `source`/`assignedTo` and the Kanban already existed, so the real, narrower gaps were: no one-click way to turn a `Lead` into a `Customer`, and the leads table's only row action was "Edit", with no inline Call/Email/Convert).
+
+- **`useConvertLeadToCustomer`** (`src/hooks/use-leads.ts`) — composes two existing top-level adapters at the hook level rather than adding a third adapter or a new cross-adapter dependency: calls `customersAdapter.create()` with a `Customer` pre-filled from the lead's `name`/`email`/`phone` and stamped with `leadId` (the field already existed on `Customer` for exactly this relationship — no type change needed), then `leadsAdapter.transition(lead.id, "converted")`. If the transition fails after the customer record was already created, the error surfaces but the customer stands — not silently rolled back, consistent with this app's existing bias toward keeping real data over a clean-looking failure.
+- **`LeadTable`** (`src/components/leads/lead-table.tsx`) — row actions now render Call (`tel:`) and Email (`mailto:`) as real anchor tags styled via the now-exported `buttonVariants` directly (`Button` has no `asChild`/polymorphic support — confirmed by reading its own header comment — so a `tel:`/`mailto:` action needs a genuine `<a>`, not a button with an imperative `location.href`), plus a "Convert" button (`leads:write`, hidden once `lead.status === "converted"`) alongside the existing "Edit".
+- **`LeadDetailDrawer`** (`src/components/leads/lead-detail-drawer.tsx`) — footer gained the same "Convert to Customer" action next to "Edit Lead" (also hidden once converted), so the one-click convert is reachable from both the table row and the full detail view.
+- Both the table and the drawer confirm before converting (`ConfirmationDialog`, reusing the same "stay open and show the error on failure" pattern as every other confirm-then-mutate flow in this app) and, on success, route straight to the new Customer's detail page (`/admin/customers/[id]`) rather than just refetching the leads list — converting is the one action here whose whole point is "go look at the thing I just created".
+- **No type or adapter-interface changes needed** beyond the new hook — `Customer.leadId`, `customersAdapter.create()`, and `leadsAdapter.transition()` all already existed.
+- **Docs**: this entry.
+
+Verified: `tsc --noEmit` and `eslint .` both clean; confirmed live — Call/Email actions render as real `tel:`/`mailto:` anchors with correct numbers/addresses for every row; clicking "Convert" (from both the table row and the detail drawer) shows the confirmation copy with the correct lead name, and confirming creates a new Customer record pre-filled with the lead's name/email/phone (tagged "From Lead" in the Customer detail header), navigates straight to it, and — checked via in-app navigation back to `/admin/leads` so the client-side mock state wasn't lost to a hard reload — the source lead's status flips to "Converted" and its row's "Convert" button disappears, leaving only "Edit".
+
+## Added a standalone Projects module (`/admin/projects`)
+
+Following the `claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap analysis (gap #1, the single biggest structural gap found when auditing a separate reference admin panel): `Project` had existed since Part 3 only as "a thin slice" — `{id, name, location, customerId?, progressPercentage?}` — with no admin list/detail surface of its own. Every other module (Contracts, Documents, Payments, Site Updates, Schedule, GRN, ...) already filtered by `projectId`, but there was no single place that pulled a project's own data together.
+
+- **`Project`** (`src/types/domain/project.ts`) gained `status` (new `ProjectStatus` union: `planning`/`in_progress`/`on_hold`/`completed`), `plotSizeSqft`, `builtUpAreaSqft`, `startDate`, `expectedCompletionDate`, `assignedEngineerId`. None of this overlaps what `Contract` already owns — a project's *value* stays computed from its contracts' line items, never duplicated onto `Project` itself (see `getProjectValue` below). New `CreateProjectInput`; `UpdateProjectInput` broadened from "only `progressPercentage`" to cover every new field (the `progressPercentage` audit-logging behavior via `source`/`reason` is unchanged and only applies when that field is part of a given patch).
+- **`ProjectsAdapter.create`** (`src/lib/api/adapters/projects-adapter.ts`) — the first real write path onto this entity beyond `progressPercentage`. `update()` needed no adapter-code change; it already spreads any patch fields onto the stored record.
+- **`getProjectValue(projectId, contracts)`** / **`getProjectTotalReceived`** (`src/components/payments/payment-math.ts`) — a project's total contract value, summed from `getContractValue` across every *accepted* contract tied to it (a project can have more than one contract — see `proj_luxury_villa`'s three). Same "computed, not stored" convention as `getContractValue` itself.
+- **`useCreateProject`/`useUpdateProject`** added to `src/hooks/use-projects.ts`, alongside the pre-existing `useProjects`/`useProject`/`useUpdateProjectProgress`/`useProjectProgressLog`.
+- **New route** `ADMIN_ROUTES.projects` (`/admin/projects`), gated behind new `"projects:read"`/`"projects:write"` permissions (granted to `admin` and `project_manager`; `site_engineer` gets read-only). Nav entry added under "Sales & Contracts".
+- **`/admin/projects`** (list) — card grid (name, customer, computed value, assigned engineer, status, progress bar), search + status filter, "New Project" dialog (`ProjectForm` — create-only; attaches an *existing* Customer rather than growing a second, looser customer-creation path alongside the real Lead → Contract pipeline).
+- **`/admin/projects/[id]`** (detail) — reference-site-parity 4-tab layout, each tab reusing existing adapters rather than duplicating their logic:
+  - **Overview & Timeline** — client card, technical-specs card, and a fixed 8-stage construction ladder (`CONSTRUCTION_STAGES`, display-only, derived from `progressPercentage`, deliberately kept separate from the Schedule module's real activity-level tracking).
+  - **Progress Updates** — `useSiteUpdates({ projectId })`, reusing `SiteUpdateCard`.
+  - **Payments** — contracts linked to this project (via `useContracts({ projectId })`) with their status/value, plus receipts (`usePayments({ projectId, direction: "receipt" })` reusing `PaymentTable`). Stat row at the top (Contract Value / Received / Outstanding) sums `receipts` directly rather than re-deriving it through the contract chain, since `Payment.projectId` is its own independently-set field.
+  - **Documents** — `useDocuments({ projectId })` reusing `DocumentTable` — `Document.projectId` is already a denormalized copy of its contract's `projectId` (owner correction #3's upload-routing design), so this needed no adapter change either.
+  - Status and assigned-engineer are editable inline on the detail header (`projects:write`) via `useUpdateProject`.
+- **Mock data** (`src/data/mock/projects.ts`): all 6 existing demo projects given plausible `status`/specs/dates/`assignedEngineerId` values; one (`proj_riverside_apartments`) left unassigned on purpose to exercise that state.
+- **Docs**: this entry; `docs/DATA_MODELS.md`, `docs/API_CONTRACTS.md`, `docs/ROUTES.md`, `docs/MODULES.md`, `docs/ROLES_AND_PERMISSIONS.md` updated to match.
+
+Verified: `tsc --noEmit` and `eslint .` both clean; confirmed live — list grid renders all 6 projects with correctly computed values (Commercial Complex ₹2,19,00,000 matching its one accepted contract; Luxury Villa ₹10,00,000, correctly counting only its one accepted contract out of three); detail page's all 4 tabs render real data (contract, documents, empty states where expected); inline status-change (In Progress → On Hold) persisted and updated the header badge immediately; "New Project" create flow (name + location only, every other field left blank) successfully created a project and redirected to its detail page showing correct empty states throughout.
+
+## Connected accepted Contracts to the Receipts tab ("everything is interconnected" follow-up)
+
+Follow-up question, reviewing the Receipts tab: what's actually supposed to show up there, and from where? Answer implemented directly: the Receipts tab had no equivalent of the Invoices & Payments tab's "Goods Received — Pending Invoice" panel — an accepted `Contract` with partial or no receipts recorded against it was invisible until someone checked every contract by hand, the same gap the GRN→Invoice connectivity fix closed on the other tab.
+
+Unlike that fix, this one needed no new adapter method or cross-adapter join — a `Contract`'s value already lives on the contract itself (`lineItems[].quantity × rate`), so it's a pure client-side computation over data the page already fetches:
+
+- **`getContractValue`/`getOutstandingContracts`** (`src/components/payments/payment-math.ts`) — new pure functions. `getOutstandingContracts(contracts, payments)` returns one `OutstandingContractSummary` per accepted contract whose recorded `"receipt"` payments don't yet cover its full value (fully-received contracts are left out), sorted by outstanding amount descending.
+- **`OutstandingContractSummary`** (`src/types/domain/contract.ts`) — new computed-only type: `{ contractId, contractNumber, title, customerId, projectId?, contractValue, totalReceived, outstandingAmount, lastReceivedAt }`.
+- **`useCustomerReceipts`** (`src/hooks/use-payments.ts`) — every `"receipt"`-direction `Payment`, unpaginated, mirroring `useVendorPayments`'s existing "fetch the whole aggregate once, compute client-side" trick.
+- **`OutstandingContractsPanel`** (`src/components/payments/outstanding-contracts-panel.tsx`) — a "Contracts with amount outstanding" banner rendered above the Receipts table on `/admin/finance/payments`, listing each contract with its customer, project, amount received so far (or "Nothing received yet"), and outstanding balance, plus an "Add Receipt" shortcut per row. Renders nothing once every accepted contract is fully received.
+- **`PaymentForm`** gained a `prefill` prop (create + `lockDirectionTo: "receipt"` only) seeding Project (when the contract has one)/Contract/Amount from the panel's shortcut — all stay fully editable before submit. Same async-options race condition as `InvoiceForm`'s PO picker applies here twice over (`useContracts`'s Contract list and `useProjects`'s Project list both load after mount), fixed the same way — re-applied via `setValue` once each list actually contains the target option.
+- **Docs**: `docs/DATA_MODELS.md` gained an `OutstandingContractSummary` section; `docs/API_CONTRACTS.md` notes this needs no dedicated endpoint, unlike `GET /api/invoices/pending` — just `GET /api/contracts?status=accepted` + `GET /api/payments?direction=receipt`, combined client-side.
+
+Verified: `tsc --noEmit` clean; confirmed live — the one accepted-but-unreceived mock contract (BB/Odisha/Jharsuguda/2026/00001, ₹2,19,00,000) appeared in the panel with "Nothing received yet"; the "Add Receipt" shortcut correctly prefilled Project, Contract, and Amount; recording a ₹1,00,000 receipt against it updated the panel's outstanding figure (₹2,18,00,000) and the Receipts table immediately, with no reload, and recording a second ₹50,000 receipt correctly showed the customer's name and project in the table right away.
+
+## Three owner-reported fixes: MR step label, Stock Statement Unit dropdown, Invoice payment status going stale
+
+### Renamed the MR status timeline's 3rd step from "Stores Decision" to "Stores Approval"
+
+Direct stakeholder feedback, reviewing a Material Requisition's detail page: "in place of Stores Decision, Stores Approval should be there." One-line change in `STORE_REQUISITION_STATUS_STEPS` (`src/components/store-requisitions/store-requisition-status-config.ts`) — this is a display label only, the underlying `"approved"`/`"rejected"` status values and workflow are unchanged.
+
+### Made the Stock Statement "Add Stock Entry" Unit field a predefined dropdown
+
+Direct stakeholder feedback, reviewing `/admin/stores/stock`: the Unit field was still the old free-text `<Input placeholder="bag, cu.m, kg…">` with a browser autocomplete popup, not a real dropdown — the same correction already applied to ACE and Material Requisitions. Reused `ACE_UOM_CONFIG`/`ACE_UOM_ORDER` (`src/components/ace/ace-uom-config.ts`) a third time:
+
+- **`src/types/domain/ace-item.ts`**: added `"cu_m"` (Cubic Meter) to the shared `ACEUnitOfMeasure` union and to `ACE_UOM_CONFIG`/`ACE_UOM_ORDER` — Stock Statement's own seed data used `"cu.m"`, which none of the existing 10 codes covered (`cu_ft` is cubic *feet*, a different unit); same "preserve real data, don't silently reinterpret it" precedent as the original 4 ACE-only additions.
+- **`src/types/domain/stock-entry.ts`**: `StockEntry.uom` (and the derived `Create`/`UpdateStockEntryInput`) changed from `string` to `ACEUnitOfMeasure`.
+- **`StockForm`** (`src/components/stock/stock-form.tsx`): Unit field is now a `<Select>` populated from `ACE_UOM_ORDER`/`ACE_UOM_CONFIG`.
+- **`StockTable`**: the Unit column now renders via the shared `uomLabel()` helper instead of the raw stored value.
+- **Mock data** (`src/data/mock/stock-entries.ts`): all 14 existing records' free-text `uom` values migrated to the matching predefined codes (`"bag"` → `"bag_50kg"`, `"cu.m"` → `"cu_m"`, `"each"` → `"nos"`, `"sq.m"` → `"sq_mt"`, `"sq.ft"` → `"sq_ft"`; `"kg"`/`"litre"`/`"meter"` already matched).
+- `ACEForm`'s and `StoreRequisitionForm`'s own `uom` zod schemas (listing the union's values explicitly) updated to include `"cu_m"` so they stay exhaustive against the now-11-value `ACEUnitOfMeasure` union.
+
+### Fixed an Invoice's Payment Status staying "Unpaid"/"Partially Paid" after recording the matching payment
+
+Direct stakeholder feedback: "when I have paid that amount in payments tab, it should reflect in invoice that it is paid." Root cause in `AdminPaymentsContent` (`src/app/(internal)/admin/finance/payments/page.tsx`): `InvoiceTable`'s Payment Status column is driven by a *separate*, unpaginated `useVendorPayments()` call (fetches every `"payment"`-direction row just to compute each invoice's paid/partial/unpaid status), distinct from the paginated `vendorPaymentsQuery` backing the "Payment Entries" list below it. Adding a payment only ever called `vendorPaymentsQuery.refetch()`, so `useVendorPayments()`'s snapshot stayed frozen at whatever it was when the page first loaded — a newly recorded payment was correctly saved and showed up in Payment Entries, but the Invoice above it kept showing its stale status until a full page reload re-ran `useVendorPayments()` from scratch.
+
+Fixed by capturing `useVendorPayments()`'s own `refetch` and calling it alongside `vendorPaymentsQuery.refetch()` in the "Add Payment" dialog's `onSuccess` handler.
+
+Verified all three live: MR detail page's 3rd timeline step now reads "Stores Approval"; the Stock Statement Unit dropdown lists all 11 units including the new "Cubic Meter", and the migrated table rows show correct labels ("Bag (50kg)", "Cubic Meter", "Litre", "Nos.", etc.) instead of raw codes; recording a ₹95,000 payment against VINV-2026-066 (previously "Unpaid") flipped its badge to "Paid" immediately, with no reload. `tsc --noEmit` clean throughout.
+
+## Connected GRN receipts to the Invoices & Payments tab ("everything is interconnected")
+
+Direct stakeholder feedback, reviewing `/admin/finance/payments`: "kindly understand that everything is interconnected and the GRN I recorded, its receipt was not showing in this tab, whatever amount we will have to pay must be showing in this payment module." Until now `GRN` (goods received against a PO) and `Invoice` (what a vendor billed against a PO) were two fully independent children of the same `PurchaseOrder`, with nothing on screen linking them — recording a GRN never surfaced anywhere on the Invoices tab, and a received PO with no Invoice yet was simply invisible there.
+
+**Deliberately not "GRN auto-creates an Invoice"** — a real vendor invoice's number, date, and billed amount are physical paper the owner still has to enter by hand, and can legitimately differ from the received value (freight, taxes, a partial delivery). Instead, added a read-only join that surfaces the connection and prefills a starting point:
+
+- **`InvoiceAdapter.listPendingInvoices()`** (`src/lib/api/adapters/invoices-adapter.ts`) — new cross-adapter method (same pattern as `create`'s existing `purchaseOrdersAdapter` dependency, now also calling `grnAdapter`) that joins every `"issued"` PO against its GRNs and existing Invoices, returning one `PendingInvoiceSummary` per PO with ≥1 GRN recorded and 0 Invoices — `receivedValue` is `Σ(receivedQuantity × rate)` across every line item of every GRN against that PO.
+- **`PendingInvoicesPanel`** (`src/components/invoices/pending-invoices-panel.tsx`) — a "Goods received, not yet invoiced" banner rendered above the Invoices table on `/admin/finance/payments`, listing each pending PO with its vendor, project, GRN count, last-received date, and received value, plus an "Add Invoice" shortcut per row. Renders nothing once every received PO has been invoiced.
+- **`InvoiceForm`** gained a `prefill` prop (create mode only) that seeds the Purchase Order and Invoice Amount fields from the panel's shortcut — both stay fully editable before submit. Fixed a race condition where the PO `<select>`'s options load asynchronously (`usePurchaseOrders`), so a prefilled `purchaseOrderId` set before the matching `<option>` exists was silently dropped by the native select; now re-applied via `setValue` once that option is actually in the list.
+- **`usePendingInvoices`** (`src/hooks/use-invoices.ts`) — the hook backing the panel, following the same project filter as the Invoices tab.
+- **Docs**: `docs/DATA_MODELS.md` gained a `PendingInvoiceSummary` section and `docs/API_CONTRACTS.md` a new `GET /api/invoices/pending` endpoint.
+
+Verified: `tsc --noEmit` clean; visually confirmed live — with the mock data's 3 GRN-received-but-unbilled POs (Gorakhpur Business Park, Riverside Apartments, Heritage Resort), the panel correctly listed all three with their received values (₹1,93,200 / ₹1,43,000 / ₹2,76,000), and the "Add Invoice" shortcut correctly prefilled both the Purchase Order and Invoice Amount fields.
+
+## Made the Material Requisition "Unit" field a predefined dropdown, reusing ACE's units list
+
+Direct stakeholder request, reviewing the "New Material Requisition" dialog on `/admin/stores/requisitions`: "in this, a dropdown of all units should be there, enable it if already added." The hint that a units dropdown might "already be added" was correct — ACE's own UOM field had already gone through exactly this correction (`ACE_UOM_CONFIG`/`ACE_UOM_ORDER` in `src/components/ace/ace-uom-config.ts`, its own "Document 2 correction": "UOM should be a predefined dropdown, not free text"), and it was the only predefined units list anywhere in this codebase. Rather than inventing a second one, Store (Material) Requisitions now reuses it directly.
+
+- **Type** (`src/types/domain/store-requisition.ts`): `uom` on `StoreRequisition`/`CreateStoreRequisitionInput`/`UpdateStoreRequisitionInput` changed from a plain `string` to `ACEUnitOfMeasure` (imported from `src/types/domain/ace-item.ts`).
+- **`StoreRequisitionForm`** (`src/components/store-requisitions/store-requisition-form.tsx`): the Unit field's free-text `<Input placeholder="bags, kg, cu.ft…">` replaced with a `<Select>` populated from `ACE_UOM_ORDER`/`ACE_UOM_CONFIG`, matching `ACEForm`'s own UOM `<Select>` 1:1. Zod schema's `uom: z.string().min(1, ...)` became `z.enum([...the 10 ACE unit codes...])`.
+- **Display** (`src/components/ace/ace-uom-config.ts`): added a shared `uomLabel(code)` helper (falls back to the raw stored value for any unrecognized code, so display never silently blanks out) and used it everywhere `uom` is rendered as text — `StoreRequisitionTable`'s "Requested Qty." column and `StoreRequisitionDetail`'s quantity readouts, the "Quantity to issue" label, and the issuance confirmation dialog — instead of showing the raw code (e.g. `bag_50kg`) to users.
+- **Mock data** (`src/data/mock/store-requisitions.ts`): all 11 existing seed records' free-text `uom` values migrated to the matching predefined codes (`"bags"` → `"bag_50kg"`, `"cubic ft"` → `"cu_ft"`, `"meters"` → `"meter"`, `"sq.ft"` → `"sq_ft"`; `"kg"`/`"nos"`/`"meter"` already matched), so existing records display and edit correctly rather than showing a blank/mismatched Unit value.
+- **Tests**: `store-requisitions-adapter.test.ts` and `stock-adapter.test.ts`'s store-requisition fixtures updated to use valid codes (`"bag (50kg)"` → `"bag_50kg"`, `"cum"` → `"cu_ft"`, `"unit"` → `"nos"`, `"bag"` → `"bag_50kg"`).
+- **Docs**: `docs/DATA_MODELS.md`'s `StoreRequisition` field table and `docs/API_CONTRACTS.md`'s `POST /api/store-requisitions` request body both updated to document `uom` as the predefined `ACEUnitOfMeasure` enum rather than a bare string.
+
+## Added Quantity + Amount to the Accepted Cost Estimate (ACE) screen
+
+Direct stakeholder request, reviewing `/admin/supply-chain/ace`: "we should have quantity option as well so that we put quantity, the overall amount should also appear." Until now `ACEItem` was a pure per-unit rate catalog (`rate` in rupees per `uom`, no planned quantity anywhere), with the Add/Edit dialog only collecting Project/Category/Item Description/UOM/Rate/Notes.
+
+Added `quantity: number` to `ACEItem` (`src/types/domain/ace-item.ts`) — required, planned quantity in `uom` units for that line on that project. This sits alongside `rate`'s existing, unchanged meaning (the accepted per-unit rate a requisition/RFQ/PO is later checked against, per `docs/DATA_MODELS.md`) rather than replacing it; `RFQLine`'s existing snapshot of `ACEItem.rate` is untouched. `amount = rate * quantity` is never persisted as its own field — it's computed client-side at render time everywhere it's shown, the same "plain number, formatted only at render time" convention `rate` itself already followed (see the new `itemAmount` helper in `ace-table.tsx`).
+
+Wired through every surface:
+- **`ACEForm`** (`src/components/ace/ace-form.tsx`): a required "Quantity" input next to Rate, plus a read-only, live-updating "Amount" preview (watches Rate/Quantity/UOM via `react-hook-form`'s `watch`) so a user can see the line total before saving.
+- **`ACETable`** (`src/components/ace/ace-table.tsx`): both the flat list and the grouped-by-category view (desktop table + mobile cards) gained Qty and Amount columns. Each category group header now shows a rupee subtotal next to its item count, and the table ends with a Grand Total — summed across *every* item passed in, including collapsed groups, so it never silently depends on which groups happen to be expanded. (Flat/paginated mode labels its sum "Page Total" instead, since that view is genuinely only 10 rows at a time — unlike grouped mode, which fetches the full matching set — see `GROUPED_FETCH_SIZE` in `ace/page.tsx`.) Updated this file's own header comment: the existing "rate is never summed across categories, mixed UOMs" reasoning still holds for raw `rate`, but doesn't apply to `amount`, which is already unit-converted to rupees per row and so is always safe to sum.
+- **CSV export** (`handleExport` in `ace/page.tsx`): two new columns, `Quantity` and `Amount (INR)`, both bare numbers like the existing `Rate (INR)` column.
+- **Mock data** (`src/data/mock/ace-items.ts`): all 24 existing seed rows backfilled with a plausible quantity so the new columns/totals have real demo data immediately, instead of showing `0`/₹0 everywhere.
+- **Docs**: `docs/DATA_MODELS.md`'s `ACEItem` field table and `docs/API_CONTRACTS.md`'s `POST /api/ace-items` request body both updated to include `quantity`.
+
 ## Added an "Overall Progress" readout to the Project Schedule page
 
 Owner asked, after walking through `/admin/project-management/schedule`: the page shows per-activity progress (table + Gantt bar fill) but where does the *whole project's* overall percentage show up?

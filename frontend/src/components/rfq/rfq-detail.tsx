@@ -19,6 +19,7 @@ import { rfqAdapter } from "@/lib/api/adapters/rfq-adapter";
 import { useVendors } from "@/hooks/use-vendors";
 import { usePurchaseOrders } from "@/hooks/use-purchase-orders";
 import { RFQComparisonTable } from "@/components/rfq/rfq-comparison-table";
+import { useOrderBalances } from "@/hooks/use-order-balances";
 import { RFQVendorQuoteForm } from "@/components/rfq/rfq-vendor-quote-form";
 import { RFQ_STATUS_CONFIG } from "@/components/rfq/rfq-status-config";
 import { PO_STATUS_CONFIG } from "@/components/po/po-status-config";
@@ -51,6 +52,7 @@ export function RFQDetail({
   const { session } = useSession();
   const canEdit = usePermission("rfq:compare");
   const { status, error, rfq, lines, quotes, refetch } = useRFQ(rfqId);
+  const { balances: orderBalances } = useOrderBalances(rfq ?? null, lines);
   const { result: vendorsResult } = useVendors({ page: 1, pageSize: 200, sortBy: "tradeName", sortDir: "asc" });
   // Backs the per-vendor-group "Create PO" / "View PO" links below — wires
   // the explicit RFQ → Purchase Order hand-off (Part 10) the same way
@@ -265,6 +267,7 @@ export function RFQDetail({
           onSelectVendor={handleSelectVendor}
           getQuotePreviewUrl={(quoteId) => rfqAdapter.getQuotePreviewUrl(quoteId)}
           busy={busy}
+          balances={orderBalances}
         />
       </div>
 

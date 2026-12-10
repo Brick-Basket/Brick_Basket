@@ -1,5 +1,7 @@
 "use client";
 
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { siteUpdatesAdapter } from "@/lib/api/adapters/site-updates-adapter";
 import { useEffect, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -88,6 +90,11 @@ function AdminSiteUpdatesContent() {
         </PermissionGuard>
       </div>
 
+      <div className="flex justify-end">
+        <ExportExcelButton filename="site-updates" sheetName="Site Updates" fetchRecords={() => siteUpdatesAdapter.list({ projectId: projectId || undefined, page: 1, pageSize: 100000, sortDir: "desc" }).then((r) => r.items as object[])} />
+      </div>
+      {/* Final Query #6: project is chosen once in the top bar; only offer the picker if nothing is selected yet. */}
+      {!selected && (
       <div className="max-w-xs">
         <Select
           value={projectId}
@@ -108,6 +115,7 @@ function AdminSiteUpdatesContent() {
           ))}
         </Select>
       </div>
+      )}
 
       {status === "loading" && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

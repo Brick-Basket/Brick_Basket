@@ -1,5 +1,7 @@
 "use client";
 
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { dprAdapter } from "@/lib/api/adapters/dpr-adapter";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -91,6 +93,20 @@ function AdminDPRContent() {
             New DPR
           </Button>
         </PermissionGuard>
+      </div>
+
+      <div className="flex justify-end">
+
+        <ExportExcelButton
+
+          filename="dpr"
+
+          sheetName="DPR"
+
+          fetchRecords={() => dprAdapter.list({ ...filters, page: 1, pageSize: 100000 }).then((r) => r.items as object[])}
+
+        />
+
       </div>
 
       <DPRFilters value={filters} onChange={handleFiltersChange} />

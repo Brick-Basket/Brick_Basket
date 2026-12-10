@@ -38,22 +38,80 @@ export interface Project {
   /** Distinguishes "my projects" for a customer session in the portal shell. */
   customerId?: string;
   /**
-   * 0–100. Set either by staff typing a number directly, or by accepting
-   * the Schedule-computed suggestion — see this file's header comment and
-   * `project-progress.ts`. Not computed automatically on every read: it's
-   * a snapshot, refreshed only when someone (or the "Use computed value"
-   * action) writes a new value through `ProjectsAdapter.update`.
+   * 0–100. For a project with Schedule activities, this is written
+   * automatically — `ScheduleAdapter.syncProjectProgress` recomputes it
+   * from Schedule's own data and writes it through `ProjectsAdapter.update`
+   * every time Schedule changes, no staff action needed (see that
+   * method's doc comment and `project-progress.ts`'s automatic-sync pass
+   * header note). A project with no Schedule activities at all keeps
+   * relying on a staff member typing a number directly from the Customer
+   * Module. Either way it's still a snapshot, not computed on every read —
+   * it only changes when one of those two write paths actually fires.
    */
   progressPercentage?: number;
+
+  // --- Fields below added for the standalone Projects module
+  // (`/admin/projects`) — FRONTEND IMPLEMENTATION DECISION, this pass. See
+  // `claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #1: this file was previously
+  // "a thin slice" with no admin list/detail surface of its own — every
+  // field below is new. None of it overlaps what `Contract` already owns
+  // (contract value stays computed from `ContractLineItem`s via
+  // `getContractValue`/a project-level sum, never duplicated here — see
+  // `project-value.ts`) — this is genuinely project-level data (site
+  // specs, schedule dates, who's assigned) that no other entity carries.
+
+  /** Where this project currently stands. Drives the status chip on the list/detail pages. Defaults to `"planning"` for a newly created project. */
+  status?: ProjectStatus;
+  /** Plot size in square feet, as captured at project creation. */
+  plotSizeSqft?: number;
+  /** Built-up area in square feet, as captured at project creation. */
+  builtUpAreaSqft?: number;
+  /** Plain `YYYY-MM-DD`. When construction is expected to begin. */
+  startDate?: string;
+  /** Plain `YYYY-MM-DD`. When construction is expected to finish — distinct from any actual completion date, which this app doesn't track separately yet. */
+  expectedCompletionDate?: string;
+  /** Staff id (from `assignableStaffDirectory()`) of the engineer/PM assigned to run this project day-to-day. `undefined` means unassigned. */
+  assignedEngineerId?: string;
 }
 
-/** Fields `ProjectsAdapter.update` accepts — intentionally narrow: only `progressPercentage` is editable through this app today. */
-export type UpdateProjectInput = Partial<Pick<Project, "progressPercentage">> & {
+/** A project's lifecycle stage — FRONTEND IMPLEMENTATION DECISION, this pass. Not owner-confirmed; revisit once a real Project API defines its own status machine. */
+export type ProjectStatus = "planning" | "in_progress" | "on_hold" | "completed";
+
+/** Payload for creating a project directly from the admin Projects module. Always starts life with `status: "planning"` unless the caller overrides it. */
+export type CreateProjectInput = {
+  name: string;
+  location: string;
+  customerId?: string;
+  status?: ProjectStatus;
+  plotSizeSqft?: number;
+  builtUpAreaSqft?: number;
+  startDate?: string;
+  expectedCompletionDate?: string;
+  assignedEngineerId?: string;
+};
+
+/** Fields `ProjectsAdapter.update` accepts. Broadened this pass (previously only `progressPercentage`) to cover the new Projects module's edit surface — `progressPercentage`'s audit-logging behavior (`source`/`reason`) is unchanged and only applies when that one field is part of the patch. */
+export type UpdateProjectInput = Partial<
+  Pick<
+    Project,
+    | "name"
+    | "location"
+    | "customerId"
+    | "status"
+    | "plotSizeSqft"
+    | "builtUpAreaSqft"
+    | "startDate"
+    | "expectedCompletionDate"
+    | "assignedEngineerId"
+    | "progressPercentage"
+  >
+> & {
   /**
    * Where this update came from — stamped onto the resulting
    * `ProjectProgressLogEntry`. Defaults to `"manual"` when omitted, so
    * every pre-existing call site (none outside this pass) keeps behaving
-   * exactly as before.
+   * exactly as before. Only meaningful when `progressPercentage` is part
+   * of this same patch.
    */
   source?: ProjectProgressSource;
   /** Free-text justification, surfaced in the progress history. See `ProjectProgressLogEntry.reason`'s doc comment for when the UI requires it. */

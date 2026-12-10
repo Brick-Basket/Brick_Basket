@@ -13,6 +13,7 @@ import { useSession } from "@/components/providers/auth-provider";
 import { useCreateTaxRecord, useUpdateTaxRecord } from "@/hooks/use-tax-records";
 import { TAX_RECORD_TYPE_CONFIG } from "@/components/finance/tax-record-config";
 import { useProjects } from "@/hooks/use-projects";
+import { useProjectContext } from "@/components/providers/project-provider";
 import type { TaxRecord } from "@/types/domain/tax-record";
 
 const taxFormSchema = z.object({
@@ -49,6 +50,8 @@ export function TaxRecordForm({
   const { submit: createRecord, status: createStatus, error: createError } = useCreateTaxRecord();
   const { submit: updateRecord, status: updateStatus, error: updateError } = useUpdateTaxRecord();
   const { projects: allProjects } = useProjects();
+  // Final Query #6: the project is chosen once (top bar) — new records default to it and cannot be filed against another.
+  const { selected: selectedProject } = useProjectContext();
 
   const {
     register,
@@ -60,7 +63,7 @@ export function TaxRecordForm({
       type: record?.type ?? "tax",
       name: record?.name ?? "",
       authority: record?.authority ?? "",
-      projectId: record?.projectId ?? "",
+      projectId: record?.projectId ?? selectedProject?.id ?? "",
       amount: record?.amount ?? 0,
       dueDate: record?.dueDate ?? "",
       paidDate: record?.paidDate ?? "",
@@ -112,8 +115,8 @@ export function TaxRecordForm({
         </FormField>
         <FormField label="Project (optional)" htmlFor="tax-project" hint="Leave unset for an organization-wide obligation.">
           <Select id="tax-project" {...register("projectId")}>
-            <option value="">Organization-wide</option>
-            {allProjects.map((p) => (
+            {!(selectedProject) && <option value="">Organization-wide</option>}
+            {(selectedProject ? allProjects.filter((q) => q.id === selectedProject.id) : allProjects).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>

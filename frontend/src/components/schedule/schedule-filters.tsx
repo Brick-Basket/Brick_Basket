@@ -2,7 +2,6 @@
 
 import { SearchInput } from "@/components/ui/search-input";
 import { FilterBar } from "@/components/domain/filter-bar";
-import { ProjectSelector } from "@/components/shell/project-selector";
 import type { ScheduleListParams } from "@/lib/api/adapters/schedule-adapter";
 
 /**
@@ -25,7 +24,7 @@ import type { ScheduleListParams } from "@/lib/api/adapters/schedule-adapter";
 export function ScheduleFilters({ value, onChange }: { value: ScheduleListParams; onChange: (next: ScheduleListParams) => void }) {
   return (
     <FilterBar>
-      <ProjectSelector />
+      {/* Final Query #6: the project is chosen once in the top bar — no second selector here. */}
       <SearchInput
         placeholder="Search activity…"
         defaultValue={value.search}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -15,6 +16,7 @@ import { useInvoices } from "@/hooks/use-invoices";
 import { useContracts } from "@/hooks/use-contracts";
 import { PAYMENT_DIRECTION_CONFIG, PAYMENT_MODE_CONFIG, PAYMENT_MODE_ORDER } from "@/components/payments/payment-config";
 import { useProjects } from "@/hooks/use-projects";
+import { useProjectContext } from "@/components/providers/project-provider";
 import { useVendors } from "@/hooks/use-vendors";
 import { formatINR } from "@/lib/utils/format";
 import type { Payment, PaymentDirection } from "@/types/domain/payment";
@@ -56,17 +58,29 @@ type PaymentFormValues = z.infer<typeof paymentFormSchema>;
  * Payments tab, and "Add Receipt" on the Receipts tab. It's ignored once
  * `mode === "edit"`, where the existing record's own direction is always
  * shown, locked, exactly as before this correction.
+ *
+ * `prefill` (create + `lockDirectionTo: "receipt"` only) seeds the
+ * Contract + the outstanding amount from `OutstandingContractsPanel`'s
+ * "Add Receipt" shortcut — both fields stay fully editable, the
+ * outstanding balance is only a starting point. Same `InvoiceForm`
+ * precedent for everything here, including the async-options re-apply
+ * `useEffect` below: `useContracts`' list loads after mount, so a
+ * `defaultValues.contractId` set before its `<option>` exists is silently
+ * dropped by the native `<select>`.
  */
 export function PaymentForm({
   mode: formMode,
   payment,
   lockDirectionTo,
+  prefill,
   onCancel,
   onSuccess,
 }: {
   mode: "create" | "edit";
   payment?: Payment;
   lockDirectionTo?: PaymentDirection;
+  /** Create + receipt mode only — seeds the Project (when the contract has one)/Contract/a suggested amount, all still editable. */
+  prefill?: { contractId: string; amount: number; projectId?: string };
   onCancel: () => void;
   onSuccess: (payment: Payment) => void;
 }) {
@@ -76,6 +90,8 @@ export function PaymentForm({
   const { result: invoiceResult } = useInvoices({ pageSize: 200 });
   const { result: contractResult } = useContracts({ status: "accepted", pageSize: 200 });
   const { projects: allProjects } = useProjects();
+  // Final Query #6: the project is chosen once (top bar) — new records default to it and cannot be filed against another.
+  const { selected: selectedProject } = useProjectContext();
   const { result: vendorsResult } = useVendors({});
   const allVendors = vendorsResult?.items ?? [];
 
@@ -83,15 +99,16 @@ export function PaymentForm({
     register,
     handleSubmit,
     control,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<PaymentFormValues>({
     resolver: zodResolver(paymentFormSchema),
     defaultValues: {
       direction: payment?.direction ?? lockDirectionTo ?? "payment",
-      projectId: payment?.projectId ?? "",
+      projectId: payment?.projectId ?? prefill?.projectId ?? selectedProject?.id ?? "",
       invoiceId: payment?.invoiceId ?? "",
-      contractId: payment?.contractId ?? "",
-      amount: payment?.amount ?? 0,
+      contractId: payment?.contractId ?? prefill?.contractId ?? "",
+      amount: payment?.amount ?? prefill?.amount ?? 0,
       paymentDate: payment?.paymentDate ?? "",
       mode: payment?.mode ?? "bank_transfer",
       referenceNumber: payment?.referenceNumber ?? "",
@@ -100,6 +117,25 @@ export function PaymentForm({
   });
 
   const direction = useWatch({ control, name: "direction" });
+
+  // See header comment — `contractResult`/`allProjects` both load
+  // asynchronously, so a `prefill` value set before its matching <option>
+  // actually exists gets silently dropped by the native <select>, same
+  // fix `InvoiceForm` applies for its PO picker. Re-apply both once each
+  // list actually contains the target value.
+  useEffect(() => {
+    if (formMode !== "create" || !prefill?.contractId) return;
+    if (contractResult?.items.some((c) => c.id === prefill.contractId)) {
+      setValue("contractId", prefill.contractId);
+    }
+  }, [contractResult, prefill, formMode, setValue]);
+
+  useEffect(() => {
+    if (formMode !== "create" || !prefill?.projectId) return;
+    if (allProjects.some((p) => p.id === prefill.projectId)) {
+      setValue("projectId", prefill.projectId);
+    }
+  }, [allProjects, prefill, formMode, setValue]);
 
   const onSubmit = async (values: PaymentFormValues) => {
     if (!session) return;
@@ -159,8 +195,8 @@ export function PaymentForm({
         </div>
         <FormField label="Project" htmlFor="payment-project" required error={errors.projectId?.message} hint={locked ? "Can't be changed after creation." : undefined}>
           <Select id="payment-project" disabled={locked} invalid={!!errors.projectId} {...register("projectId")}>
-            <option value="">Select a project…</option>
-            {allProjects.map((p) => (
+            {!(selectedProject) && <option value="">Select a project…</option>}
+            {(selectedProject ? allProjects.filter((q) => q.id === selectedProject.id) : allProjects).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
@@ -173,7 +209,7 @@ export function PaymentForm({
         <FormField label="Invoice" htmlFor="payment-invoice" required error={errors.invoiceId?.message} hint={locked ? "Can't be changed after creation." : undefined}>
           <Select id="payment-invoice" disabled={locked} invalid={!!errors.invoiceId} {...register("invoiceId")}>
             <option value="">Select an invoice…</option>
-            {(invoiceResult?.items ?? []).map((inv) => {
+            {(invoiceResult?.items ?? []).filter((inv) => !selectedProject || inv.projectId === selectedProject.id).map((inv) => {
               const vendor = allVendors.find((v) => v.id === inv.vendorId);
               return (
                 <option key={inv.id} value={inv.id}>
@@ -187,7 +223,7 @@ export function PaymentForm({
         <FormField label="Contract" htmlFor="payment-contract" required error={errors.contractId?.message} hint={locked ? "Can't be changed after creation." : "Only accepted contracts can receive a receipt."}>
           <Select id="payment-contract" disabled={locked} invalid={!!errors.contractId} {...register("contractId")}>
             <option value="">Select a contract…</option>
-            {(contractResult?.items ?? []).map((c) => (
+            {(contractResult?.items ?? []).filter((c) => !selectedProject || !c.projectId || c.projectId === selectedProject.id).map((c) => (
               <option key={c.id} value={c.id}>
                 {c.contractNumber} — {c.title}
               </option>

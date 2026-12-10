@@ -16,6 +16,7 @@ import { useGRNs } from "@/hooks/use-grn";
 import { useContracts } from "@/hooks/use-contracts";
 import { useVendors } from "@/hooks/use-vendors";
 import { useProjects } from "@/hooks/use-projects";
+import { useProjectContext } from "@/components/providers/project-provider";
 import type { GSTRRecord, GSTRRecordType } from "@/types/domain/gstr-record";
 
 /** Sentinel `contractLink` value meaning "no contract — describe the sale manually" (the "materials, if any" case). */
@@ -84,6 +85,8 @@ export function GSTRForm({
   const { result: vendorsResult } = useVendors({});
   const allVendors = vendorsResult?.items ?? [];
   const { projects: allProjects } = useProjects();
+  // Final Query #6: the project is chosen once (top bar) — new records default to it and cannot be filed against another.
+  const { selected: selectedProject } = useProjectContext();
 
   const schema = useMemo(() => buildSchema(type), [type]);
 
@@ -98,7 +101,7 @@ export function GSTRForm({
       grnId: record?.grnId ?? "",
       contractLink: record?.contractId ?? (record?.saleDescription ? MANUAL_SALE : ""),
       saleDescription: record?.saleDescription ?? "",
-      projectId: record?.projectId ?? "",
+      projectId: record?.projectId ?? selectedProject?.id ?? "",
       period: record?.period ?? "",
       gstin: record?.gstin ?? "",
       taxableValue: record?.taxableValue ?? 0,
@@ -215,8 +218,8 @@ export function GSTRForm({
               </FormField>
               <FormField label="Project (optional)" htmlFor="gstr-project" hint="Leave unset for an organization-wide sale.">
                 <Select id="gstr-project" disabled={locked} {...register("projectId")}>
-                  <option value="">Organization-wide</option>
-                  {allProjects.map((p) => (
+                  {!(selectedProject) && <option value="">Organization-wide</option>}
+                  {(selectedProject ? allProjects.filter((q) => q.id === selectedProject.id) : allProjects).map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
                     </option>

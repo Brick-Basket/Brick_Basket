@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { ACEItem, CreateACEItemInput, UpdateACEItemInput } from "@/types/domain/ace-item";
 import type { ContractCategory } from "@/types/domain/contract";
 import { mockACEItems } from "@/data/mock/ace-items";
@@ -45,7 +46,13 @@ export interface ACEAdapter {
 }
 
 class MockACEAdapter implements ACEAdapter {
-  private items: ACEItem[] = [...mockACEItems];
+  private _items = persisted<ACEItem>("ace.items", mockACEItems);
+  private get items(): ACEItem[] {
+    return this._items.get();
+  }
+  private set items(v: ACEItem[]) {
+    this._items.set(v);
+  }
 
   async list(params: ACEListParams = {}): Promise<ACEListResult> {
     await delay(300);
@@ -86,9 +93,11 @@ class MockACEAdapter implements ACEAdapter {
       id: `ace_${Math.random().toString(36).slice(2, 10)}`,
       projectId: input.projectId,
       category: input.category,
+      nature: input.nature,
       itemDescription: input.itemDescription,
       uom: input.uom,
       rate: input.rate,
+      quantity: input.quantity,
       notes: input.notes,
       createdAt: now,
       updatedAt: now,

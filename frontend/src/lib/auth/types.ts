@@ -51,4 +51,11 @@ export interface AuthAdapter {
   register(input: RegisterInput): Promise<Session>;
   logout(): Promise<void>;
   getSession(): Session | null;
+  /**
+   * Re-issues the current session with a fresh expiry window ("Stay signed
+   * in" on the expiry warning). Throws if there is no live session. A real
+   * backend maps this to its refresh-token / sliding-session endpoint
+   * (docs/OPEN_QUESTIONS.md #7, #18).
+   */
+  extendSession(): Promise<Session>;
 }

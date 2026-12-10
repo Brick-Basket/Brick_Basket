@@ -7,6 +7,7 @@ import { formatINR } from "@/lib/utils/format";
 import { computeAmount, computeLandedCost, computeSavingsPercent, pickReferenceQuote, sortQuotesByLandedCost } from "@/components/rfq/rfq-comparison";
 import type { RFQ, RFQLine, RFQVendorQuote } from "@/types/domain/rfq";
 import type { Vendor } from "@/types/domain/vendor";
+import type { OrderBalance } from "@/hooks/use-order-balances";
 
 const VENDOR_SLOTS = 3;
 
@@ -44,6 +45,7 @@ export function RFQComparisonTable({
   onSelectVendor,
   getQuotePreviewUrl,
   busy,
+  balances,
 }: {
   rfq: RFQ;
   lines: RFQLine[];
@@ -55,6 +57,8 @@ export function RFQComparisonTable({
   onSelectVendor: (lineId: string, vendorId: string | null) => void;
   getQuotePreviewUrl?: (quoteId: string) => string | null;
   busy?: boolean;
+  /** Per-line scope/ordered/balance quantities (`useOrderBalances`) — Final Query #5. */
+  balances?: Map<string, OrderBalance>;
 }) {
   return (
     <div className="max-h-[70vh] overflow-auto rounded-card border border-border">
@@ -63,7 +67,9 @@ export function RFQComparisonTable({
           <tr>
             <th className="px-4 py-3 font-medium text-ink-muted">Material</th>
             <th className="whitespace-nowrap px-4 py-3 font-medium text-ink-muted">UOM</th>
-            <th className="whitespace-nowrap px-4 py-3 text-right font-medium text-ink-muted">Qty</th>
+            <th className="whitespace-nowrap px-4 py-3 text-right font-medium text-ink-muted" title="Quantity being requested in this RFQ">RFQ Qty</th>
+            <th className="whitespace-nowrap px-4 py-3 text-right font-medium text-ink-muted" title="Total planned quantity for this item on the project (Accepted Cost Estimate)">Scope Qty</th>
+            <th className="whitespace-nowrap px-4 py-3 text-right font-medium text-ink-muted" title="Scope quantity minus what is already on purchase orders">Balance for Ordering</th>
             <th className="whitespace-nowrap px-4 py-3 text-right font-medium text-ink-muted">ACE Rate</th>
             {Array.from({ length: VENDOR_SLOTS }).map((_, i) => (
               <th key={i} className="whitespace-nowrap px-4 py-3 font-medium text-ink-muted">
@@ -89,6 +95,32 @@ export function RFQComparisonTable({
                 <td className="px-4 py-3 text-ink">{line.description}</td>
                 <td className="whitespace-nowrap px-4 py-3 text-ink-muted">{line.uom}</td>
                 <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-ink">{line.quantity.toLocaleString("en-IN")}</td>
+                {(() => {
+                  const bal = balances?.get(line.id);
+                  if (!bal) {
+                    return (
+                      <>
+                        <td className="whitespace-nowrap px-4 py-3 text-right text-ink-muted" title="No scope on record — free-entry item with no Accepted Cost Estimate line">
+                          —
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right text-ink-muted">—</td>
+                      </>
+                    );
+                  }
+                  const exceeds = line.quantity > bal.scopeQty - bal.orderedElsewhereQty;
+                  return (
+                    <>
+                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-ink">{bal.scopeQty.toLocaleString("en-IN")}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
+                        <span className={bal.balanceQty === 0 ? "font-semibold text-error" : "font-medium text-ink"}>
+                          {bal.balanceQty.toLocaleString("en-IN")}
+                        </span>
+                        <p className="text-xs text-ink-muted">Ordered {bal.orderedQty.toLocaleString("en-IN")}</p>
+                        {exceeds && <Badge variant="error">Exceeds balance</Badge>}
+                      </td>
+                    </>
+                  );
+                })()}
                 <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-ink">{line.aceRate !== null ? formatINR(line.aceRate) : "—"}</td>
 
                 {Array.from({ length: VENDOR_SLOTS }).map((_, slotIndex) => {

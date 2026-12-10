@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { CreateWastageEntryInput, UpdateWastageEntryInput, WastageEntry } from "@/types/domain/wastage-entry";
 import type { StockMaterial } from "@/types/domain/stock-entry";
 import { mockWastageEntries } from "@/data/mock/wastage-entries";
@@ -52,7 +53,13 @@ export interface WastageAdapter {
 }
 
 class MockWastageAdapter implements WastageAdapter {
-  private entries: WastageEntry[] = [...mockWastageEntries];
+  private _entries = persisted<WastageEntry>("wastage.entries", mockWastageEntries);
+  private get entries(): WastageEntry[] {
+    return this._entries.get();
+  }
+  private set entries(v: WastageEntry[]) {
+    this._entries.set(v);
+  }
 
   async list(params: WastageListParams = {}): Promise<WastageListResult> {
     await delay(300);

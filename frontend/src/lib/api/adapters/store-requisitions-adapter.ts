@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type {
   CreateStoreRequisitionInput,
   StoreRequisition,
@@ -82,7 +83,13 @@ export interface StoreRequisitionsAdapter {
 }
 
 class MockStoreRequisitionsAdapter implements StoreRequisitionsAdapter {
-  private requisitions: StoreRequisition[] = [...mockStoreRequisitions];
+  private _requisitions = persisted<StoreRequisition>("store-requisitions.requisitions", mockStoreRequisitions);
+  private get requisitions(): StoreRequisition[] {
+    return this._requisitions.get();
+  }
+  private set requisitions(v: StoreRequisition[]) {
+    this._requisitions.set(v);
+  }
 
   async list(params: StoreRequisitionListParams = {}): Promise<StoreRequisitionListResult> {
     await delay(300);

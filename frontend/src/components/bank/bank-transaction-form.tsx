@@ -15,6 +15,7 @@ import { useSession } from "@/components/providers/auth-provider";
 import { useCreateBankTransaction, useUpdateBankTransaction } from "@/hooks/use-bank-transactions";
 import { usePayments } from "@/hooks/use-payments";
 import { useProjects } from "@/hooks/use-projects";
+import { useProjectContext } from "@/components/providers/project-provider";
 import { formatINR } from "@/lib/utils/format";
 import type { BankTransaction } from "@/types/domain/bank-transaction";
 
@@ -62,6 +63,8 @@ export function BankTransactionForm({
   const { submit: updateTransaction, status: updateStatus, error: updateError } = useUpdateBankTransaction();
   const { result: paymentResult } = usePayments({ pageSize: 200 });
   const { projects: allProjects } = useProjects();
+  // Final Query #6: the project is chosen once (top bar) — new records default to it and cannot be filed against another.
+  const { selected: selectedProject } = useProjectContext();
 
   const {
     register,
@@ -76,7 +79,7 @@ export function BankTransactionForm({
       invoiceNumber: transaction?.invoiceNumber ?? "",
       accountNumber: transaction?.accountNumber ?? "",
       utrNumber: transaction?.utrNumber ?? "",
-      projectId: transaction?.projectId ?? "",
+      projectId: transaction?.projectId ?? selectedProject?.id ?? "",
       yearOfExecution: transaction?.yearOfExecution ?? new Date().getFullYear(),
       state: transaction?.state ?? "",
       city: transaction?.city ?? "",
@@ -163,8 +166,8 @@ export function BankTransactionForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Project" htmlFor="bank-project" required error={errors.projectId?.message}>
           <Select id="bank-project" invalid={!!errors.projectId} {...register("projectId")}>
-            <option value="">Select a project…</option>
-            {allProjects.map((p) => (
+            {!(selectedProject) && <option value="">Select a project…</option>}
+            {(selectedProject ? allProjects.filter((q) => q.id === selectedProject.id) : allProjects).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>

@@ -1,5 +1,7 @@
 "use client";
 
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { purchaseOrdersAdapter } from "@/lib/api/adapters/purchase-orders-adapter";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -76,6 +78,20 @@ function AdminPurchaseOrdersContent() {
         <p className="text-sm text-ink-muted">
           Created per vendor from a finalized RFQ, then carried through two-level approval, release and issuance. Start a new one from an RFQ detail page.
         </p>
+      </div>
+
+      <div className="flex justify-end">
+
+        <ExportExcelButton
+
+          filename="purchase-orders"
+
+          sheetName="Purchase Orders"
+
+          fetchRecords={() => purchaseOrdersAdapter.list({ ...filters, page: 1, pageSize: 100000 }).then((r) => r.items as object[])}
+
+        />
+
       </div>
 
       <POFilters value={filters} onChange={handleFiltersChange} />

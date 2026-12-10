@@ -1,5 +1,6 @@
 "use client";
 
+import { UomSelect, UomSelectField, normalizeUom } from "@/components/ui/uom-select";
 import { useState } from "react";
 import { useFieldArray, useWatch, type Control, type FieldErrors, type UseFormRegister, type UseFormSetValue } from "react-hook-form";
 import { Plus, Trash2, Link2, AlertTriangle } from "lucide-react";
@@ -208,12 +209,13 @@ function WorkItemRow({
             </div>
             <div>
               <Label htmlFor={`dpr-wi-other-uom-${index}`}>Unit</Label>
-              <Input
+              <UomSelectField
+                control={control}
+                register={register}
+                name={`workItems.${index}.otherUom`}
                 id={`dpr-wi-other-uom-${index}`}
                 className="mt-1.5"
-                placeholder="e.g. Item"
                 invalid={!!rowErrors?.otherUom}
-                {...register(`workItems.${index}.otherUom`)}
               />
               {rowErrors?.otherUom && <p className="mt-1 text-xs text-error">{rowErrors.otherUom.message}</p>}
             </div>

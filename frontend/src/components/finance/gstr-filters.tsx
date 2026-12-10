@@ -1,5 +1,6 @@
 "use client";
 
+import { useProjectContext } from "@/components/providers/project-provider";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { FilterBar } from "@/components/domain/filter-bar";
@@ -17,6 +18,7 @@ export function GSTRFilters({
   value: GSTRListParams;
   onChange: (next: GSTRListParams) => void;
 }) {
+  const { selected: selectedProject } = useProjectContext();
   const { projects: allProjects } = useProjects();
   return (
     <FilterBar>
@@ -27,6 +29,8 @@ export function GSTRFilters({
         className="w-full sm:w-72"
         aria-label="Search GSTR records"
       />
+      {/* Final Query #6: the project is chosen ONCE, in the top bar — module filters no longer ask again. */}
+      {!selectedProject && (
       <Select
         value={value.projectId ?? ""}
         onChange={(e) => onChange({ ...value, projectId: e.target.value || undefined, page: 1 })}
@@ -40,6 +44,7 @@ export function GSTRFilters({
           </option>
         ))}
       </Select>
+      )}
     </FilterBar>
   );
 }

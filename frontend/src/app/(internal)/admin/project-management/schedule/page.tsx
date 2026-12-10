@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { scheduleAdapter } from "@/lib/api/adapters/schedule-adapter";
+import { useEffect, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -17,6 +19,7 @@ import { ScheduleTable } from "@/components/schedule/schedule-table";
 import { ScheduleMonthlyPlanTable } from "@/components/schedule/schedule-monthly-plan-table";
 import { ScheduleActivityForm } from "@/components/schedule/schedule-activity-form";
 import { ScheduleProgressSheet } from "@/components/schedule/schedule-progress-sheet";
+import { computeScheduleBasedProgress } from "@/lib/utils/project-progress";
 import type { ScheduleActivity } from "@/types/domain/project-schedule";
 import type { ScheduleListParams } from "@/lib/api/adapters/schedule-adapter";
 
@@ -84,6 +87,18 @@ function AdminScheduleContent() {
   const activityIds = (result?.items ?? []).map((a) => a.id);
   const { map: progressByActivity, refetch: refetchProgress } = useScheduleProgressMap(activityIds);
 
+  // BUG FIX: `ScheduleOverallProgress` used to fetch and compute this
+  // itself (`useScheduleBasedProgress`), a separate data load from
+  // `result.items`/`progressByActivity` above that never refreshed when a
+  // progress entry was added/edited on this same page — see that
+  // component's own header comment for the full story. Computing it here,
+  // from the exact same data already loaded for the Gantt chart and table
+  // below, means it can never drift out of sync with what's on screen.
+  const overallProgress = useMemo(
+    () => computeScheduleBasedProgress(result?.items ?? [], progressByActivity),
+    [result, progressByActivity],
+  );
+
   const handleSortChange = (key: string) => {
     setFilters((prev) => ({
       ...prev,
@@ -117,6 +132,20 @@ function AdminScheduleContent() {
         </PermissionGuard>
       </div>
 
+      <div className="flex justify-end">
+
+        <ExportExcelButton
+
+          filename="schedule"
+
+          sheetName="Schedule"
+
+          fetchRecords={() => scheduleAdapter.list({ ...filters, page: 1, pageSize: 100000 }).then((r) => r.items as object[])}
+
+        />
+
+      </div>
+
       <ScheduleFilters value={filters} onChange={setFilters} />
 
       {!hasProject && (
@@ -138,7 +167,7 @@ function AdminScheduleContent() {
 
       {hasProject && filters.projectId && status === "success" && result && result.items.length > 0 && (
         <>
-          <ScheduleOverallProgress projectId={filters.projectId} />
+          <ScheduleOverallProgress progress={overallProgress} />
           <ScheduleGanttChart activities={result.items} progressByActivity={progressByActivity} />
           <ScheduleTable
             activities={result.items}

@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { CreateGRNInput, GRN, GRNLineItem, UpdateGRNInput } from "@/types/domain/grn";
 import { mockGRNs, mockGRNLineItems } from "@/data/mock/grn";
 import { purchaseOrdersAdapter } from "@/lib/api/adapters/purchase-orders-adapter";
@@ -60,8 +61,20 @@ export interface GRNAdapter {
 }
 
 class MockGRNAdapter implements GRNAdapter {
-  private grns: GRN[] = [...mockGRNs];
-  private lineItems: GRNLineItem[] = [...mockGRNLineItems];
+  private _grns = persisted<GRN>("grn.grns", mockGRNs);
+  private get grns(): GRN[] {
+    return this._grns.get();
+  }
+  private set grns(v: GRN[]) {
+    this._grns.set(v);
+  }
+  private _lineItems = persisted<GRNLineItem>("grn.lineItems", mockGRNLineItems);
+  private get lineItems(): GRNLineItem[] {
+    return this._lineItems.get();
+  }
+  private set lineItems(v: GRNLineItem[]) {
+    this._lineItems.set(v);
+  }
 
   async list(params: GRNListParams = {}): Promise<GRNListResult> {
     await delay(300);

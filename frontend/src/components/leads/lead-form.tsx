@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -10,7 +11,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
 import { FormField } from "@/components/ui/form-field";
 import { CityAutocomplete } from "@/components/ui/city-autocomplete";
-import { useCreateLead, useUpdateLead } from "@/hooks/use-leads";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useCreateLead, useUpdateLead, useConvertLeadToCustomer } from "@/hooks/use-leads";
+import { useSession } from "@/components/providers/auth-provider";
+import { ADMIN_ROUTES } from "@/lib/constants/routes";
 import { assignableStaffDirectory } from "@/lib/auth/mock-users";
 import { LEAD_SOURCE_CONFIG } from "@/components/leads/lead-source-config";
 import type { Lead } from "@/types/domain/lead";
@@ -29,6 +33,7 @@ const leadFormSchema = z.object({
   subject: z.string().min(3, "Add a subject"),
   message: z.string().min(5, "Add a few details"),
   assignedTo: z.string(),
+  converted: z.boolean(),
 });
 
 type LeadFormValues = z.infer<typeof leadFormSchema>;
@@ -59,6 +64,9 @@ export function LeadForm({
 }) {
   const { submit: createLead, status: createStatus, error: createError } = useCreateLead();
   const { submit: updateLead, status: updateStatus, error: updateError } = useUpdateLead();
+  const { submit: convertLead, status: convertStatus, error: convertError } = useConvertLeadToCustomer();
+  const { session } = useSession();
+  const router = useRouter();
   const staff = assignableStaffDirectory();
 
   const {
@@ -79,6 +87,7 @@ export function LeadForm({
       subject: lead?.subject ?? "",
       message: lead?.message ?? "",
       assignedTo: lead?.assignedTo ?? "",
+      converted: lead?.status === "converted",
     },
   });
 
@@ -110,11 +119,26 @@ export function LeadForm({
       message: values.message,
       assignedTo: values.assignedTo || null,
     });
-    if (updated) onSuccess(updated);
+    if (!updated) return;
+
+    // Final Query #1: converting a lead has its own, separate checkbox on
+    // the update form (rather than being buried in the status dropdown).
+    // Ticking it creates the linked Customer, marks the lead Converted, and
+    // hands the lead over to Contracts for contract conversion (#2).
+    if (values.converted && lead.status !== "converted" && session) {
+      const customer = await convertLead(updated, { id: session.user.id, name: session.user.name });
+      if (!customer) return;
+      onSuccess(updated);
+      router.push(`${ADMIN_ROUTES.contracts}?converted=${lead.id}`);
+      return;
+    }
+    onSuccess(updated);
   };
 
-  const submitError = mode === "create" ? createError : updateError;
-  const submitting = isSubmitting || createStatus === "loading" || updateStatus === "loading";
+  const alreadyConverted = mode === "edit" && lead?.status === "converted";
+  const submitError = mode === "create" ? createError : (updateError ?? convertError);
+  const submitting =
+    isSubmitting || createStatus === "loading" || updateStatus === "loading" || convertStatus === "loading";
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
@@ -183,6 +207,22 @@ export function LeadForm({
             ))}
           </Select>
         </FormField>
+      )}
+
+      {mode === "edit" && (
+        <div className="rounded-md border border-border bg-surface-muted/40 p-3">
+          <label className="flex cursor-pointer items-start gap-3">
+            <Checkbox id="lead-converted" disabled={alreadyConverted} {...register("converted")} />
+            <span className="text-sm">
+              <span className="font-medium text-ink">Converted lead</span>
+              <span className="mt-0.5 block text-xs text-ink-muted">
+                {alreadyConverted
+                  ? "This lead is already converted — its contract is handled under Contract Management."
+                  : "Tick when the customer has agreed to proceed. Saving creates the Customer record and moves this lead to Contracts for contract conversion."}
+              </span>
+            </span>
+          </label>
+        </div>
       )}
 
       {submitError && (

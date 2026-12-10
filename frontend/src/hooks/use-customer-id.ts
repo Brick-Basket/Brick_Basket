@@ -1,6 +1,8 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useSession } from "@/components/providers/auth-provider";
+import { getCachedCustomerId, resolveCustomerId } from "@/lib/auth/customer-identity";
 
 /**
  * Sentinel passed to a customer-scoped list hook (`useProjects`,
@@ -41,7 +43,43 @@ const NO_SESSION_SENTINEL = "__no_session__";
  * authorized customer from momentarily seeing another customer's records
  * while `session` is still resolving. See docs/OPEN_QUESTIONS.md #47.
  */
-export function useCustomerId(): string {
+export type CustomerLinkStatus = "loading" | "linked" | "unlinked";
+
+/**
+ * Resolves the signed-in portal user to their `Customer` record **by email**
+ * (see `customer-identity.ts` for the root cause: registered accounts have a
+ * different id from the Customer record a converted lead creates). Returns the
+ * NO_SESSION sentinel while loading and when no Customer matches, so a
+ * customer-scoped list can never fall through to "no filter = everything".
+ */
+export function useCustomerLink(): { customerId: string; status: CustomerLinkStatus } {
   const { session } = useSession();
-  return session?.user.id ?? NO_SESSION_SENTINEL;
+  const user = session?.user;
+  const cached = user ? getCachedCustomerId(user) : undefined;
+  const [state, setState] = useState<string | null | undefined>(cached);
+
+  const userKey = user ? `${user.id}|${user.email}` : "";
+  useEffect(() => {
+    if (!user) {
+      setState(undefined);
+      return;
+    }
+    let cancelled = false;
+    setState(getCachedCustomerId(user));
+    resolveCustomerId(user).then((id) => {
+      if (!cancelled) setState(id);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userKey]);
+
+  if (!user || state === undefined) return { customerId: NO_SESSION_SENTINEL, status: "loading" };
+  if (state === null) return { customerId: NO_SESSION_SENTINEL, status: "unlinked" };
+  return { customerId: state, status: "linked" };
+}
+
+export function useCustomerId(): string {
+  return useCustomerLink().customerId;
 }

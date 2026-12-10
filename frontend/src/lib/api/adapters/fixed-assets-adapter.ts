@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { CreateFixedAssetInput, FixedAsset, FixedAssetCategory, UpdateFixedAssetInput } from "@/types/domain/fixed-asset";
 import { mockFixedAssets } from "@/data/mock/fixed-assets";
 
@@ -44,7 +45,13 @@ export interface FixedAssetsAdapter {
 }
 
 class MockFixedAssetsAdapter implements FixedAssetsAdapter {
-  private items: FixedAsset[] = [...mockFixedAssets];
+  private _items = persisted<FixedAsset>("fixed-assets.items", mockFixedAssets);
+  private get items(): FixedAsset[] {
+    return this._items.get();
+  }
+  private set items(v: FixedAsset[]) {
+    this._items.set(v);
+  }
 
   async list(params: FixedAssetListParams = {}): Promise<FixedAssetListResult> {
     await delay(300);

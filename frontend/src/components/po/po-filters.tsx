@@ -17,7 +17,7 @@ import type { PurchaseOrderStatus } from "@/types/domain/purchase-order";
  */
 export function POFilters({ value, onChange }: { value: PurchaseOrderListParams; onChange: (next: PurchaseOrderListParams) => void }) {
   const { projects: allProjects } = useProjects();
-  const { setSelectedId } = useProjectContext();
+  const { selected: selectedProject, setSelectedId } = useProjectContext();
   return (
     <FilterBar>
       <SearchInput
@@ -27,6 +27,8 @@ export function POFilters({ value, onChange }: { value: PurchaseOrderListParams;
         className="w-full sm:w-64"
         aria-label="Search Purchase Orders"
       />
+      {/* Final Query #6: the project is chosen ONCE, in the top bar — module filters no longer ask again. */}
+      {!selectedProject && (
       <Select
         value={value.projectId ?? ""}
         onChange={(e) => {
@@ -44,6 +46,7 @@ export function POFilters({ value, onChange }: { value: PurchaseOrderListParams;
           </option>
         ))}
       </Select>
+      )}
       <Select
         value={value.status ?? ""}
         onChange={(e) => onChange({ ...value, status: (e.target.value as PurchaseOrderStatus) || undefined, page: 1 })}

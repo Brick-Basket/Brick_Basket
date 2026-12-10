@@ -28,8 +28,9 @@ Project ──▶ WastageEntry[] (per material)
 DPR ──▶ ScheduleProgress ──▶ ProjectSchedule
 MRC ──▶ Customer (acceptance)
 Invoice / Payment ──▶ CostEntry ──▶ CostToComplete
-GRN(purchase) ──▶ GSTRRecord(type="purchase")
-Contract(accepted) ──▶ GSTRRecord(type="sales") (or a manual saleDescription, no Contract)
+GRN(purchase) ──▶ GSTRRecord(type="purchase", source="grn" — derived live for GRNs with no manual entry; manual rows have source="manual")
+Contract(accepted) ──▶ GSTRRecord(type="sales") (or a manual saleDescription, no Contract); customer receipts also derive sales rows live (source="receipt", GST 18% assumed inclusive)
+Contract(accepted, no project) ──▶ Project (auto-created on acceptance, linked back via Contract.projectId)
 TaxRecord, FixedAsset — flat ledgers, optionally scoped to Project (FixedAsset also optionally to Vendor)
 CostEntry ──▶ CostToComplete(A, B)  ┐
 ACEItem ──▶ RFQLine ──▶ PurchaseOrderLineItem ──▶ CostToComplete(orderedTotal) ┴─▶ per-category row, no record of its own
@@ -253,9 +254,11 @@ The acceptance/audit history required by Contract Management — every `Contract
 | `id` | `string` | yes | |
 | `projectId` | `string` | yes | → `Project.id` — the Accepted Cost Estimate is a per-project rate list |
 | `category` | `ContractCategory` | yes | reuses the existing category union from `Contract` rather than defining a near-duplicate — see `docs/OPEN_QUESTIONS.md` #23 (now also applied here) |
+| `nature` | `"supply" \| "service"` | no | whether the line is materials or work/labour/consultancy — drives Supply vs Service planned on the dashboard pies (owner reply to #95). When absent: `service` for `labour`/`design_consultancy`, else `supply` (`getAceNature`). See #101 |
 | `itemDescription` | `string` | yes | |
 | `uom` | `string` | yes | |
 | `rate` | `number` | yes | rupees per `uom` unit — the "accepted cost estimate" rate a requisition/RFQ/PO is later checked against |
+| `quantity` | `number` | yes | planned quantity, in `uom` units, for this line on this project — added per direct stakeholder request so the ACE screen can show an estimated `amount` (`rate * quantity`) alongside the rate, not just the rate alone. Computed client-side at render/export time only, never persisted as its own field (same convention as `rate`); doesn't change what `rate` itself means or what RFQ snapshots from it |
 | `notes` | `string` | no | |
 | `createdAt` / `updatedAt` | ISO `string` | yes | |
 
@@ -472,7 +475,7 @@ Relationships: `GRNLineItem → GRN` (many-to-one), `GRNLineItem → PurchaseOrd
 | `projectId` | `string` | yes | → `Project.id` |
 | `material` | `StockMaterial` (11-value union — see `docs/STATUS_DEFINITIONS.md`) | yes | owner-confirmed reference material list |
 | `otherMaterialName` | `string` | conditionally | only meaningful when `material === "other"` |
-| `uom` | `string` | yes | "Unit" |
+| `uom` | `ACEUnitOfMeasure` | yes | "Unit" — predefined dropdown, reusing ACE's own units list (`src/components/ace/ace-uom-config.ts`) rather than free text, same reuse `StoreRequisition.uom` already adopted; `"cu_m"` (Cubic Meter) was added to that shared list for this module's own seed data |
 | `date` | ISO date `string` | yes | the day this ledger row covers |
 | `openingStock` / `receivedToday` / `consumedToday` | `number` | yes | |
 | `supplierName` | `string` | no | free text, not a `Vendor.id` reference — **FRONTEND IMPLEMENTATION DECISION**, see `docs/OPEN_QUESTIONS.md` #32 |
@@ -681,6 +684,22 @@ The owner's "PO/vendor code/invoice details/invoice amount/invoice copy/payment 
 
 No stored status field — `paymentStatus` (`"unpaid"`/`"partially_paid"`/`"paid"`) is always computed at render time from the sum of `Payment` rows referencing this invoice (`src/components/payments/payment-math.ts`), never persisted. Relationships: `Invoice → PurchaseOrder` (many-to-one), `Invoice ← Payment[]` (one-to-many, `direction: "payment"` only). Read/written by the Invoices tab of `/admin/finance/payments`.
 
+### `PendingInvoiceSummary` — computed, not a stored entity
+
+Direct stakeholder feedback on the Invoices & Payments tab: "the GRN I recorded, its receipt was not showing in this tab, whatever amount we will have to pay must be showing in this payment module." `GRN` (goods received) and `Invoice` (what's billed) are deliberately separate entities — a `GRN` never auto-creates an `Invoice`, since the actual vendor invoice number/date/amount is real-world paper the owner still has to enter — but until now nothing connected the two on screen.
+
+`InvoiceAdapter.listPendingInvoices()` (`src/lib/api/adapters/invoices-adapter.ts`) joins every `"issued"` `PurchaseOrder` against its `GRN`s and existing `Invoice`s at read time and returns one row per PO that has at least one `GRN` recorded but no `Invoice` yet:
+
+| Field | Type | Notes |
+|---|---|---|
+| `purchaseOrderId` / `poNumber` | `string` | |
+| `vendorId` / `projectId` | `string` | denormalized from the PO |
+| `lastReceivedAt` | ISO date `string` | the most recent GRN's `receivedAt` among every GRN against this PO |
+| `grnCount` | `number` | |
+| `receivedValue` | `number` | sum of `receivedQuantity * rate` across every line item of every GRN against this PO — a suggested starting amount, not necessarily the vendor's final billed figure (freight/taxes/partial delivery can differ) |
+
+Rendered as the "Goods received, not yet invoiced" panel (`PendingInvoicesPanel`, `src/components/invoices/pending-invoices-panel.tsx`) above the Invoices table; its "Add Invoice" shortcut prefills `InvoiceForm`'s Purchase Order and Invoice Amount fields with this row's `purchaseOrderId`/`receivedValue` — both remain fully editable before submit.
+
 ## Payment — implemented (Part 16)
 
 `src/types/domain/payment.ts` · adapter: `src/lib/api/adapters/payments-adapter.ts` (`PaymentAdapter`, mock-backed — a cross-adapter dependency: `create` calls `invoiceAdapter.get` or `contractsAdapter.get` depending on `direction`, never their mock arrays directly) · mock data: `src/data/mock/payments.ts` (4 records — 2 vendor payments, 2 customer receipts) · full contract: `docs/API_CONTRACTS.md`.
@@ -704,6 +723,24 @@ Models both halves of "Payments **& Receipts**" as one `direction`-discriminated
 | `createdAt` / `updatedAt` | ISO `string` | yes | |
 
 No stored status field. Relationships: `Payment → Invoice` (many-to-one, optional), `Payment → Contract` (many-to-one, optional). Read/written by the Payments & Receipts tab of `/admin/finance/payments`; read-only, scoped to `direction: "receipt"` and the signed-in customer's own `customerId`, at `/dashboard/payments`.
+
+### `OutstandingContractSummary` — computed, not a stored entity
+
+Owner "everything interconnected" connectivity follow-up to `PendingInvoiceSummary` above: the Receipts tab had no equivalent way to see which accepted `Contract`s still have money owed on them — a contract with partial or no receipts recorded against it was invisible until someone checked every contract by hand.
+
+Unlike `PendingInvoiceSummary` (which needs an adapter cross-call joining `PurchaseOrder`/`GRN`/`Invoice`), this needs no adapter method at all — a `Contract`'s value already lives on the contract itself (`lineItems[].quantity * rate`), so it's a pure function, `getOutstandingContracts(contracts, payments)` (`src/components/payments/payment-math.ts`), over data the Receipts tab already fetches via `useContracts({ status: "accepted" })` and `useCustomerReceipts()` (every `"receipt"`-direction `Payment`, unpaginated — mirrors `useVendorPayments`'s "fetch the whole aggregate once" trick). Returns one row per accepted contract whose receipts-to-date don't yet cover its full value:
+
+| Field | Type | Notes |
+|---|---|---|
+| `contractId` / `contractNumber` / `title` | `string` | |
+| `customerId` | `string` | denormalized from the Contract |
+| `projectId` | `string` | optional — denormalized from the Contract, which may not be project-scoped |
+| `contractValue` | `number` | `Σ(quantity × rate)` across the contract's line items — see `getContractValue` |
+| `totalReceived` | `number` | `Σamount` across every `"receipt"`-direction `Payment` against this contract (`getTotalReceivedForContract`) |
+| `outstandingAmount` | `number` | `contractValue − totalReceived`; always `> 0` — a fully-received contract is left out |
+| `lastReceivedAt` | ISO date `string` | most recent receipt's `paymentDate`, or `""` if nothing's been received yet |
+
+Rendered as the "Contracts with amount outstanding" panel (`OutstandingContractsPanel`, `src/components/payments/outstanding-contracts-panel.tsx`) above the Receipts table; its "Add Receipt" shortcut prefills `PaymentForm`'s Project (when the contract has one), Contract, and Amount fields with this row's `projectId`/`contractId`/`outstandingAmount` — all remain fully editable before submit, same "suggested starting point" convention as `PendingInvoicesPanel`'s `receivedValue`.
 
 ## BankTransaction — implemented (Part 16)
 
@@ -929,7 +966,7 @@ No relationships table entry — reads nine other adapters (the same set `AppNot
 | `requestDate` | `string` (ISO date) | |
 | `material` | `StockMaterial` | reused from Stock Statement (Part 11) — the one place two modules' material vocabularies are *confirmed* to line up, unlike GRN↔Stock (`docs/OPEN_QUESTIONS.md` #32d) |
 | `otherMaterialName` | `string?` | required when `material === "other"`, enforced via `.superRefine()` — this module got the Phase-12 conditional-required fix from the start, rather than repeating the gap Stock/Wastage originally shipped with |
-| `uom` | `string` | |
+| `uom` | `ACEUnitOfMeasure` | predefined dropdown, reusing ACE's own units list (`src/components/ace/ace-uom-config.ts`) rather than free text — direct owner feedback on this screen: "a dropdown of all units should be there, enable it if already added" |
 | `requestedQuantity` | `number` | |
 | `approvedIssuedQuantity` | `number?` | set once Stores approves/issues — may be less than requested |
 | `status` | `StoreRequisitionStatus` | `draft \| submitted \| approved \| rejected \| issued` — frontend-invented vocabulary, §6B names no states; see `docs/STATUS_DEFINITIONS.md` |
@@ -975,19 +1012,25 @@ Frontend files: `src/types/domain/site-update.ts`, `src/lib/api/adapters/site-up
 
 Not owner-confirmed, tracked in `docs/OPEN_QUESTIONS.md`: file size/type limits (same open question as Document Management's #8); whether `relatedWorkItem` should become a real FK into Schedule/DPR once those modules' own IDs are stable; whether staff should be able to delete an individual update (there's no delete action anywhere in this module today, staff- or admin-side).
 
-## Project — implemented (minimal shape since Part 3; `progressPercentage` added in the Customer Module pass)
+## Project — implemented (own admin module as of the Projects-module pass; `progressPercentage` added in the Customer Module pass)
 
-`src/types/domain/project.ts` · adapter: `src/lib/api/adapters/projects-adapter.ts` (`ProjectsAdapter` — added in the post-Part-20 stabilization pass, Phase 10, to close a Component→hook→adapter boundary gap; extended with `update`/`listProgressLog` in the Customer Module pass) · hooks: `src/hooks/use-projects.ts` (`useProjects`, `useProject`, `useUpdateProjectProgress`, `useProjectProgressLog`).
+`src/types/domain/project.ts` · adapter: `src/lib/api/adapters/projects-adapter.ts` (`ProjectsAdapter` — added in the post-Part-20 stabilization pass, Phase 10, to close a Component→hook→adapter boundary gap; extended with `update`/`listProgressLog` in the Customer Module pass, `create` in the Projects-module pass) · hooks: `src/hooks/use-projects.ts` (`useProjects`, `useProject`, `useCreateProject`, `useUpdateProject`, `useUpdateProjectProgress`, `useProjectProgressLog`).
 
-`Project` has never had its own entry in this file before now — by design, per its own header comment, it is "intentionally a thin slice... each later module will extend this file with the fields it needs rather than duplicating a parallel type," and no single part ever owned it end to end. 69+ call sites across the app still import `mockProjects` directly rather than going through this adapter — tracked as a separate, pre-existing migration gap, `docs/OPEN_QUESTIONS.md` #44.
+`Project` was "intentionally a thin slice" with no admin surface of its own from Part 3 through the stabilization pass, per its own header comment. The Projects-module pass (see `claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #1) gave it one — `/admin/projects` (list) and `/admin/projects/[id]` (detail, 4 tabs: Overview & Timeline / Progress Updates / Payments / Documents) — and extended the type with the fields that surface needed. None of it overlaps `Contract`: a project's *value* stays computed from its contracts' line items (`getProjectValue`, `src/components/payments/payment-math.ts`), never duplicated onto `Project` itself. 69+ call sites across the app still import `mockProjects` directly rather than going through this adapter — tracked as a separate, pre-existing migration gap, `docs/OPEN_QUESTIONS.md` #44.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `id` / `name` / `location` | `string` | yes | |
 | `customerId` | `string` | no | distinguishes "my projects" for a customer session in the portal shell |
 | `progressPercentage` | `number` (0–100) | no | **added in the Customer Module pass** — a snapshot, not computed on every read; refreshed only when `ProjectsAdapter.update` is called (staff typing a value directly, or accepting the Schedule-computed suggestion below) |
+| `status` | `ProjectStatus` (`"planning"\|"in_progress"\|"on_hold"\|"completed"`) | no | **added in the Projects-module pass.** FRONTEND IMPLEMENTATION DECISION, not owner-confirmed. Defaults to `"planning"` on create |
+| `plotSizeSqft` / `builtUpAreaSqft` | `number` | no | **added in the Projects-module pass** — technical specs, admin-entered at creation |
+| `startDate` / `expectedCompletionDate` | `string` (`YYYY-MM-DD`) | no | **added in the Projects-module pass** |
+| `assignedEngineerId` | `string` | no | **added in the Projects-module pass** — a staff id from `assignableStaffDirectory()` (`src/lib/auth/mock-users.ts`); `undefined` means unassigned |
 
-**`UpdateProjectInput`** — intentionally narrow: `progressPercentage` is the *only* editable field through this app today. Shape: `{ progressPercentage?, source?: "manual" | "schedule_computed", reason?: string }`. `source` defaults to `"manual"` when omitted (true of every call site that existed before this pass). `reason` is free text, required by the UI layer (not the adapter) when `manualProgressNeedsReason()` says so — see below.
+**`CreateProjectInput`** (new, Projects-module pass) — `{ name, location, customerId?, status?, plotSizeSqft?, builtUpAreaSqft?, startDate?, expectedCompletionDate?, assignedEngineerId? }`. Only `name`/`location` are required; everything else can be filled in later from the detail page.
+
+**`UpdateProjectInput`** — broadened in the Projects-module pass from "only `progressPercentage`" to also cover `name`/`location`/`customerId`/`status`/`plotSizeSqft`/`builtUpAreaSqft`/`startDate`/`expectedCompletionDate`/`assignedEngineerId`. Shape: `{ ...any of the above, progressPercentage?, source?: "manual" | "schedule_computed", reason?: string }`. `source`/`reason` are stamped onto a `ProjectProgressLogEntry` only when `progressPercentage` is part of the same patch — unchanged from before this pass. `source` defaults to `"manual"` when omitted (true of every call site that existed before the Customer Module pass). `reason` is free text, required by the UI layer (not the adapter) when `manualProgressNeedsReason()` says so — see below.
 
 **Robust progress mapping** — a follow-up on top of the initial Customer Module build. The field's type didn't change, but it's no longer a bare manually-typed number:
 
@@ -1012,3 +1055,36 @@ See `src/components/customers/customer-project-progress.tsx` (the staff-editable
 | `changedAt` | ISO `string` | |
 
 An entry is only appended when `progressPercentage` actually changes value — a no-op `update` call writes nothing. **No backend endpoint exists for this log yet** — a real backend should persist it server-side as part of `PATCH /api/projects/:id`'s own transaction, not as a separate client-maintained log; see `docs/API_CONTRACTS.md`.
+
+## StaffMember — implemented (new entity, Staff-module pass)
+
+`src/types/domain/staff.ts` · adapter: `src/lib/api/adapters/staff-adapter.ts` (`StaffAdapter`) · hooks: `src/hooks/use-staff.ts` (`useStaffDirectory`, `useCreateStaffMember`, `useUpdateStaffMember`). Closes `claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #2/#4 — see this file's own header comment for why it's a new entity rather than an extension of `DEMO_USERS` (`src/lib/auth/mock-users.ts`), the login/auth fixture `assignableStaffDirectory()` still reads directly (not migrated onto this adapter in this pass — same kind of deliberate, documented migration gap as `Project`'s 69+ `mockProjects` call sites, `docs/OPEN_QUESTIONS.md` #44).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` / `name` / `email` | `string` | yes | the 7 seeded staff with a matching login persona reuse that persona's id (`u_pm`, `u_engineer`, …) so `Project.assignedEngineerId`/`Lead.assignedTo` keep resolving to the same person |
+| `phone` | `string` | no | |
+| `roles` | `Role[]` | yes, non-empty | this app's own `Role` union (`src/lib/permissions/permissions.ts`), minus `"customer"` — a staff member can hold more than one role (see `staff_lina_thomas` in the mock data), unlike the reference site's single Engineer/Contractor/Admin dropdown |
+| `createdAt` / `updatedAt` | ISO `string` | yes | |
+
+**`CreateStaffMemberInput`** — `{ name, email, phone?, roles }`. **`UpdateStaffMemberInput`** — any subset of the same, all optional.
+
+Relationships: `StaffMember.id → Project.assignedEngineerId` (one staff member, many projects — the existing single-assignee model, unchanged by this pass) backs `/admin/staff`'s per-card "assigned to N projects" count, computed client-side. No relationship to `Lead.assignedTo` beyond sharing the same id space for the 7 persona-matched staff — `assignableStaffDirectory()` is still the source `LeadForm`/`LeadFilters` read from, a known duplication (see adapter header comment) rather than a modeled relationship.
+
+## BroadcastNotification — implemented (new entity, Notifications-module pass)
+
+`src/types/domain/broadcast.ts` · adapter: `src/lib/api/adapters/broadcast-adapter.ts` (`BroadcastAdapter`) · hooks: `src/hooks/use-broadcasts.ts` (`useBroadcasts`, `useCreateBroadcast`). Closes `claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #3/#6 — the admin-composed complement to the existing computed-only `AppNotification` feed (see that type's own header comment for why this is the one genuinely persisted record in the Notifications module).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `string` | yes | `broadcast_<random>` |
+| `title` | `string` | yes | max 80 chars (form-validated) |
+| `message` | `string` | yes | max 500 chars (form-validated) |
+| `severity` | `NotificationSeverity` | yes | `"info" \| "success" \| "warning" \| "urgent"` — `"success"` added by this pass; the compose form labels `"urgent"` as "Alert" to match the reference site's four-option composer |
+| `audience` | `BroadcastAudience` | yes | `"all" \| "customers" \| "staff" \| Role` — see this type's own header comment for why it stops at this granularity rather than a per-user picker |
+| `createdAt` | ISO `string` | yes | set once at send time; never edited (no edit/recall affordance) |
+| `createdByName` | `string` | yes | the sending admin's display name |
+
+**`CreateBroadcastInput`** — `{ title, message, severity, audience }`.
+
+Relationships: none stored — a broadcast isn't owned by or linked to any other entity. At render time, `NotificationsAdapter.getForUser()` folds every broadcast whose `audience` matches the viewing user into that user's own `AppNotification[]` feed under the new `"broadcast"` category (id `broadcast:<id>`), the same feed every other notification rule already contributes to. Verified live: a broadcast sent to `"all"` appeared in a customer persona's `/dashboard` feed; a broadcast sent to `"staff"` did not.

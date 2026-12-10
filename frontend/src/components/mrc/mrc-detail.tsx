@@ -1,5 +1,6 @@
 "use client";
 
+import { CustomerLink } from "@/components/customers/customer-link";
 import { useState } from "react";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -11,7 +12,7 @@ import { LoadingSkeleton } from "@/components/domain/loading-skeleton";
 import { ConfirmationDialog } from "@/components/domain/confirmation-dialog";
 import { PermissionGuard } from "@/components/shell/permission-guard";
 import { useSession } from "@/components/providers/auth-provider";
-import { useCustomerId } from "@/hooks/use-customer-id";
+import { useCustomerLink } from "@/hooks/use-customer-id";
 import { useMRC, useIssueMRC, useRespondToMRC, useWithdrawMRC } from "@/hooks/use-mrc";
 import { MRCStatusTimeline } from "@/components/mrc/mrc-status-timeline";
 import { MRCLineItemsTable } from "@/components/mrc/mrc-line-items-table";
@@ -42,7 +43,7 @@ export function MRCDetail({
   onEdit?: () => void;
 }) {
   const { session } = useSession();
-  const customerId = useCustomerId();
+  const { customerId, status: linkStatus } = useCustomerLink();
   const { status, error, mrc, lineItems, refetch } = useMRC(mrcId);
   const { submit: issue, status: issueStatus, error: issueError } = useIssueMRC();
   const { submit: withdraw, status: withdrawStatus, error: withdrawError } = useWithdrawMRC();
@@ -76,6 +77,11 @@ export function MRCDetail({
   // *another* customer's full MRC (line items, make/warranty terms) just by
   // typing a different id into `/dashboard/mrc/[id]`. Scoped to
   // `perspective === "customer"` only; the admin surface is unaffected.
+  // While the Customer record for this login is still being resolved (by e-mail),
+  // show a skeleton rather than flashing "no access".
+  if (perspective === "customer" && linkStatus === "loading") {
+    return <LoadingSkeleton className="h-64 w-full" />;
+  }
   if (perspective === "customer" && mrc.customerId !== customerId) {
     return <ErrorState variant="forbidden" title="You don't have access to this certificate" />;
   }
@@ -126,7 +132,11 @@ export function MRCDetail({
         <div>
           <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">{mrc.mrcNumber}</p>
           <h2 className="font-heading text-xl font-semibold text-ink">Material Receipt Certificate</h2>
-          {customer && <p className="text-sm text-ink-muted">{customer.name}</p>}
+          {customer && (
+            <p className="text-sm text-ink-muted">
+              <CustomerLink customerId={customer.id} name={customer.name} />
+            </p>
+          )}
           {project && <p className="text-sm text-ink-muted">{project.name}</p>}
         </div>
         <StatusBadge status={mrc.status} config={MRC_STATUS_CONFIG} />

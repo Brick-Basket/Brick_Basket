@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { CreateTaxRecordInput, TaxRecord, TaxRecordType, UpdateTaxRecordInput } from "@/types/domain/tax-record";
 import { mockTaxRecords } from "@/data/mock/tax-records";
 
@@ -44,7 +45,13 @@ export interface TaxRecordsAdapter {
 }
 
 class MockTaxRecordsAdapter implements TaxRecordsAdapter {
-  private items: TaxRecord[] = [...mockTaxRecords];
+  private _items = persisted<TaxRecord>("tax-records.items", mockTaxRecords);
+  private get items(): TaxRecord[] {
+    return this._items.get();
+  }
+  private set items(v: TaxRecord[]) {
+    this._items.set(v);
+  }
 
   async list(params: TaxRecordListParams = {}): Promise<TaxRecordListResult> {
     await delay(300);

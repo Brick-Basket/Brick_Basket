@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AlertTriangle, Loader2 } from "lucide-react";
@@ -12,6 +13,7 @@ import { useSession } from "@/components/providers/auth-provider";
 import { useCustomers } from "@/hooks/use-customers";
 import { useCreateMRC, useUpdateMRC } from "@/hooks/use-mrc";
 import { useProjects } from "@/hooks/use-projects";
+import { useProjectContext } from "@/components/providers/project-provider";
 import { MRCLineItemsEditor } from "@/components/mrc/mrc-line-items-editor";
 import { mrcFormSchema, type MRCFormValues } from "@/components/mrc/mrc-form-schema";
 import type { MRC, CreateMRCLineInput } from "@/types/domain/mrc";
@@ -40,6 +42,8 @@ export function MRCForm({
   const { session } = useSession();
   const { customers, status: customersStatus } = useCustomers();
   const { projects: allProjects } = useProjects();
+  // Final Query #6: the project is chosen once (top bar) — new records default to it and cannot be filed against another.
+  const { selected: selectedProject } = useProjectContext();
   const { submit: createMrc, status: createStatus, error: createError } = useCreateMRC();
   const { submit: updateMrc, status: updateStatus, error: updateError } = useUpdateMRC();
 
@@ -53,7 +57,7 @@ export function MRCForm({
     resolver: zodResolver(mrcFormSchema),
     defaultValues: {
       customerId: mrc?.customerId ?? "",
-      projectId: mrc?.projectId ?? "",
+      projectId: mrc?.projectId ?? selectedProject?.id ?? "",
       notes: mrc?.notes ?? "",
       lines:
         initialLines?.map((l) =>
@@ -105,6 +109,14 @@ export function MRCForm({
   // currently selected above — see use-mrc.ts's useGRNLinesForPicker and
   // mrc-line-items-editor.tsx's header comment for why.
   const selectedProjectId = useWatch({ control, name: "projectId" });
+  const selectedCustomerId = useWatch({ control, name: "customerId" });
+  // A project belongs to one customer — the certificate must go to that same
+  // customer or it never appears in their portal. Follow the project's owner.
+  const projectOwnerId = allProjects.find((p) => p.id === selectedProjectId)?.customerId;
+  const projectOwner = customers.find((c) => c.id === projectOwnerId);
+  useEffect(() => {
+    if (mode === "create" && projectOwnerId) setValue("customerId", projectOwnerId, { shouldValidate: true });
+  }, [mode, projectOwnerId, setValue]);
 
   const submitting = isSubmitting || createStatus === "loading" || updateStatus === "loading";
   const submitError = mode === "create" ? createError : updateError;
@@ -112,7 +124,19 @@ export function MRCForm({
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-5" noValidate>
       <div className="grid gap-4 sm:grid-cols-2">
-        <FormField label="Customer" htmlFor="mrc-customer" required error={errors.customerId?.message}>
+        <FormField
+          label="Customer"
+          htmlFor="mrc-customer"
+          required
+          error={errors.customerId?.message}
+          hint={
+            projectOwner && mode === "create"
+              ? selectedCustomerId === projectOwner.id
+                ? `Filled from the project — it belongs to ${projectOwner.name}.`
+                : `This project belongs to ${projectOwner.name}; ${projectOwner.name} won't see this certificate unless they are the customer.`
+              : undefined
+          }
+        >
           {customersStatus === "loading" ? (
             <LoadingSkeleton className="h-11 w-full" />
           ) : (
@@ -129,8 +153,8 @@ export function MRCForm({
 
         <FormField label="Project (optional)" htmlFor="mrc-project" hint="Which project these materials belong to.">
           <Select id="mrc-project" disabled={mode === "edit"} {...register("projectId")}>
-            <option value="">No project yet</option>
-            {allProjects.map((p) => (
+            {!(selectedProject && mode !== "edit") && <option value="">No project yet</option>}
+            {(selectedProject && mode !== "edit" ? allProjects.filter((q) => q.id === selectedProject.id) : allProjects).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name} — {p.location}
               </option>

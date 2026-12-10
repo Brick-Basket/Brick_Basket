@@ -23,7 +23,7 @@ export function StoreRequisitionFilters({
   onChange: (next: StoreRequisitionListParams) => void;
 }) {
   const { projects } = useProjects();
-  const { setSelectedId } = useProjectContext();
+  const { selected: selectedProject, setSelectedId } = useProjectContext();
 
   return (
     <FilterBar>
@@ -47,6 +47,8 @@ export function StoreRequisitionFilters({
           </option>
         ))}
       </Select>
+      {/* Final Query #6: the project is chosen ONCE, in the top bar — module filters no longer ask again. */}
+      {!selectedProject && (
       <Select
         value={value.projectId ?? ""}
         onChange={(e) => {
@@ -64,6 +66,7 @@ export function StoreRequisitionFilters({
           </option>
         ))}
       </Select>
+      )}
     </FilterBar>
   );
 }

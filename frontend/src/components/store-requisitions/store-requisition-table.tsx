@@ -5,6 +5,7 @@ import { StatusBadge } from "@/components/domain/status-badge";
 import { useProjects } from "@/hooks/use-projects";
 import { STORE_REQUISITION_STATUS_CONFIG } from "@/components/store-requisitions/store-requisition-status-config";
 import { stockMaterialLabel } from "@/components/stock/stock-material-config";
+import { uomLabel } from "@/components/ace/ace-uom-config";
 import { formatDate } from "@/lib/utils/format";
 import type { StoreRequisition } from "@/types/domain/store-requisition";
 
@@ -52,7 +53,7 @@ export function StoreRequisitionTable({
       key: "quantity",
       header: "Requested Qty.",
       align: "right",
-      render: (r) => `${r.requestedQuantity} ${r.uom}`,
+      render: (r) => `${r.requestedQuantity} ${uomLabel(r.uom)}`,
       hideOnMobile: true,
     },
     {

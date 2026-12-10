@@ -19,8 +19,11 @@ export const mockGSTRRecords: GSTRRecord[] = [
     vendorId: "vendor_5",
     projectId: "proj_modern_residence",
     gstin: "27AAAAA0000A1Z5",
-    taxableValue: 180_000,
-    taxAmount: 32_400,
+    // Taxable value = the vendor invoice's amount (VINV-2026-041, ₹4,50,000),
+    // with 18% GST on top — the same ex-tax basis Bank & Cash uses for its
+    // own tax column, so the three modules agree on what was bought.
+    taxableValue: 450_000,
+    taxAmount: 81_000,
     invoiceReference: "VINV-2026-041",
     createdAt: "2026-07-20T06:00:00.000Z",
     updatedAt: "2026-07-20T06:00:00.000Z",
@@ -28,16 +31,18 @@ export const mockGSTRRecords: GSTRRecord[] = [
   {
     id: "gstr_2",
     type: "purchase",
-    period: "2026-07",
+    period: "2026-08",
     grnId: "grn_2",
     vendorId: "vendor_5",
     projectId: "proj_modern_residence",
     gstin: "27AAAAA0000A1Z5",
-    taxableValue: 24_200,
-    taxAmount: 4_356,
+    // VINV-2026-058 (₹2,10,000), dated 05 Aug — so it falls in the August
+    // return period, not July.
+    taxableValue: 210_000,
+    taxAmount: 37_800,
     invoiceReference: "VINV-2026-058",
-    createdAt: "2026-07-22T06:30:00.000Z",
-    updatedAt: "2026-07-22T06:30:00.000Z",
+    createdAt: "2026-08-06T06:30:00.000Z",
+    updatedAt: "2026-08-06T06:30:00.000Z",
   },
   {
     id: "gstr_3",

@@ -7,6 +7,7 @@ import { Topbar } from "@/components/shell/topbar";
 import { Breadcrumbs } from "@/components/shell/breadcrumbs";
 import { Logo } from "@/components/brand/logo";
 import { PORTAL_NAV, ADMIN_NAV } from "@/components/shell/nav-config";
+import { SessionExpiryWarning } from "@/components/shell/session-expiry-warning";
 
 /**
  * Composes Sidebar + Topbar + Breadcrumbs + a mobile drawer around a
@@ -55,6 +56,7 @@ export function AppShell({
       >
         Skip to main content
       </a>
+      <SessionExpiryWarning />
       <Sidebar groups={navGroups} homeHref={homeHref} />
 
       {mobileNavOpen && (

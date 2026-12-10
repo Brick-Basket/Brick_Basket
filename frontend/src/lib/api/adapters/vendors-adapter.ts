@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type {
   CreateVendorAssessmentInput,
   CreateVendorDocumentInput,
@@ -95,10 +96,34 @@ export interface VendorsAdapter {
 }
 
 class MockVendorsAdapter implements VendorsAdapter {
-  private vendors: Vendor[] = [...mockVendors];
-  private assessments: VendorAssessment[] = [...mockVendorAssessments];
-  private pastWork: VendorPastWorkEntry[] = [...mockVendorPastWork];
-  private documents: VendorDocument[] = [...mockVendorDocuments];
+  private _vendors = persisted<Vendor>("vendors.vendors", mockVendors);
+  private get vendors(): Vendor[] {
+    return this._vendors.get();
+  }
+  private set vendors(v: Vendor[]) {
+    this._vendors.set(v);
+  }
+  private _assessments = persisted<VendorAssessment>("vendors.assessments", mockVendorAssessments);
+  private get assessments(): VendorAssessment[] {
+    return this._assessments.get();
+  }
+  private set assessments(v: VendorAssessment[]) {
+    this._assessments.set(v);
+  }
+  private _pastWork = persisted<VendorPastWorkEntry>("vendors.pastWork", mockVendorPastWork);
+  private get pastWork(): VendorPastWorkEntry[] {
+    return this._pastWork.get();
+  }
+  private set pastWork(v: VendorPastWorkEntry[]) {
+    this._pastWork.set(v);
+  }
+  private _documents = persisted<VendorDocument>("vendors.documents", mockVendorDocuments);
+  private get documents(): VendorDocument[] {
+    return this._documents.get();
+  }
+  private set documents(v: VendorDocument[]) {
+    this._documents.set(v);
+  }
   private documentObjectUrls = new Map<string, string>();
 
   async list(params: VendorListParams = {}): Promise<VendorListResult> {

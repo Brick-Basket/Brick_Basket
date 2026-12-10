@@ -16,6 +16,7 @@ import { ErrorState } from "@/components/domain/error-state";
 import { LoadingSkeleton } from "@/components/domain/loading-skeleton";
 import { EmptyState } from "@/components/domain/empty-state";
 import { MetricCard } from "@/components/domain/metric-card";
+import { DashboardPies } from "@/components/domain/dashboard-pies";
 import { NotificationList } from "@/components/notifications/notification-list";
 import { useSession } from "@/components/providers/auth-provider";
 import { useOpsMetrics } from "@/hooks/use-ops-metrics";
@@ -90,6 +91,8 @@ export default function AdminHome() {
           ))}
         </div>
       )}
+
+      <DashboardPies />
 
       <div className="flex flex-col gap-3">
         <h2 className="font-heading text-lg font-semibold text-ink">Needs your attention</h2>

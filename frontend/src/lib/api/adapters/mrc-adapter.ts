@@ -1,7 +1,9 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { CreateMRCInput, MRC, MRCLineItem, MRCStatus, UpdateMRCInput } from "@/types/domain/mrc";
 import { mockMRCs, mockMRCLineItems } from "@/data/mock/mrc";
 import { grnAdapter } from "@/lib/api/adapters/grn-adapter";
 import { customersAdapter } from "@/lib/api/adapters/customers-adapter";
+import { projectsAdapter } from "@/lib/api/adapters/projects-adapter";
 
 /**
  * Adapter boundary for Material Receipt Certificates (Part 12).
@@ -74,8 +76,20 @@ export interface MRCAdapter {
  * across a full page reload — demo behavior, not backend persistence.
  */
 class MockMRCAdapter implements MRCAdapter {
-  private mrcs: MRC[] = [...mockMRCs];
-  private lineItems: MRCLineItem[] = [...mockMRCLineItems];
+  private _mrcs = persisted<MRC>("mrc.mrcs", mockMRCs);
+  private get mrcs(): MRC[] {
+    return this._mrcs.get();
+  }
+  private set mrcs(v: MRC[]) {
+    this._mrcs.set(v);
+  }
+  private _lineItems = persisted<MRCLineItem>("mrc.lineItems", mockMRCLineItems);
+  private get lineItems(): MRCLineItem[] {
+    return this._lineItems.get();
+  }
+  private set lineItems(v: MRCLineItem[]) {
+    this._lineItems.set(v);
+  }
 
   async list(params: MRCListParams = {}): Promise<MRCListResult> {
     await delay(300);
@@ -119,6 +133,12 @@ class MockMRCAdapter implements MRCAdapter {
     await delay(500);
     const customer = await customersAdapter.get(input.customerId);
     if (!customer) throw new Error("Select a valid customer.");
+    if (input.projectId) {
+      const project = (await projectsAdapter.list()).find((p) => p.id === input.projectId);
+      if (project?.customerId && project.customerId !== input.customerId) {
+        throw new Error("This project belongs to a different customer. Issue the certificate to the project's customer so it reaches their portal.");
+      }
+    }
     if (input.lines.length === 0) throw new Error("Add at least one material line.");
 
     const now = new Date().toISOString();

@@ -37,10 +37,10 @@ export const mockLeads: Lead[] = [
     message: "Interested in land purchase assistance plus turnkey construction.",
     city: "Jharsuguda",
     receivedDate: "2026-08-30",
-    status: "new",
-    assignedTo: null,
+    status: "converted",
+    assignedTo: "u_admin",
     createdAt: "2026-09-01T06:40:00.000Z",
-    updatedAt: "2026-09-01T06:40:00.000Z",
+    updatedAt: "2026-09-02T08:00:00.000Z",
   },
   {
     id: "lead_seed_3",

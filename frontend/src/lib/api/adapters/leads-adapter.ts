@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { CreateLeadInput, Lead, LeadStatus, UpdateLeadInput } from "@/types/domain/lead";
 import type { LeadActivity } from "@/types/domain/lead-activity";
 import { mockLeads } from "@/data/mock/leads";
@@ -63,8 +64,20 @@ export interface LeadsAdapter {
  * backend persistence, and must never be presented to the user as saved.
  */
 class MockLeadsAdapter implements LeadsAdapter {
-  private leads: Lead[] = [...mockLeads];
-  private activities: LeadActivity[] = [...mockLeadActivities];
+  private _leads = persisted<Lead>("leads.leads", mockLeads);
+  private get leads(): Lead[] {
+    return this._leads.get();
+  }
+  private set leads(v: Lead[]) {
+    this._leads.set(v);
+  }
+  private _activities = persisted<LeadActivity>("leads.activities", mockLeadActivities);
+  private get activities(): LeadActivity[] {
+    return this._activities.get();
+  }
+  private set activities(v: LeadActivity[]) {
+    this._activities.set(v);
+  }
 
   async list(params: LeadListParams = {}): Promise<LeadListResult> {
     await delay(300);

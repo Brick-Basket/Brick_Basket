@@ -1,5 +1,6 @@
 "use client";
 
+import { useCustomerLink } from "@/hooks/use-customer-id";
 import { User, Mail, Phone, ShieldCheck } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { LoadingSkeleton } from "@/components/domain/loading-skeleton";
@@ -29,7 +30,8 @@ import { useCustomers } from "@/hooks/use-customers";
 export default function Page() {
   const { session } = useSession();
   const { status: customersStatus, customers } = useCustomers();
-  const customer = session ? customers.find((c) => c.id === session.user.id) : undefined;
+  const { customerId } = useCustomerLink();
+  const customer = session ? customers.find((c) => c.id === customerId) : undefined;
 
   return (
     <div className="flex flex-col gap-6 p-6 md:p-8">

@@ -1,6 +1,8 @@
-import type { CreateInvoiceInput, Invoice, UpdateInvoiceInput } from "@/types/domain/invoice";
+import { persisted } from "@/lib/api/adapters/persisted-state";
+import type { CreateInvoiceInput, Invoice, PendingInvoiceSummary, UpdateInvoiceInput } from "@/types/domain/invoice";
 import { mockInvoices } from "@/data/mock/invoices";
 import { purchaseOrdersAdapter } from "@/lib/api/adapters/purchase-orders-adapter";
+import { grnAdapter } from "@/lib/api/adapters/grn-adapter";
 
 /**
  * Adapter boundary for vendor Invoices (Part 16). Components/hooks depend
@@ -19,6 +21,16 @@ import { purchaseOrdersAdapter } from "@/lib/api/adapters/purchase-orders-adapte
  *   GET    /api/invoices/:id      — detail
  *   POST   /api/invoices          — create against an issued PO (finance:write)
  *   PATCH  /api/invoices/:id      — edit (finance:write, purchaseOrderId immutable)
+ *   GET    /api/invoices/pending  — `listPendingInvoices` below (finance:read)
+ *
+ * **Second cross-adapter dependency** — `listPendingInvoices` below also
+ * calls `grnAdapter` (never its mock arrays directly) to join GRN receipts
+ * onto issued POs that have no Invoice yet. Direct stakeholder feedback:
+ * "the GRN I recorded, its receipt was not showing in this tab, whatever
+ * amount we will have to pay must be showing in this payment module" — GRN
+ * (goods received) and Invoice (what's billed) were always two independent
+ * children of the same PO with no visible link between them; this read-only
+ * join surfaces that link without changing either entity's own data model.
  */
 export interface InvoiceActor {
   id: string;
@@ -46,12 +58,20 @@ export interface InvoiceListResult {
 export interface InvoiceAdapter {
   list(params?: InvoiceListParams): Promise<InvoiceListResult>;
   get(id: string): Promise<Invoice | null>;
+  /** Issued POs with a GRN recorded but no Invoice yet — see this file's header comment. */
+  listPendingInvoices(params?: { projectId?: string }): Promise<PendingInvoiceSummary[]>;
   create(input: CreateInvoiceInput, actor: InvoiceActor): Promise<Invoice>;
   update(id: string, patch: UpdateInvoiceInput, actor: InvoiceActor): Promise<Invoice>;
 }
 
 class MockInvoiceAdapter implements InvoiceAdapter {
-  private invoices: Invoice[] = [...mockInvoices];
+  private _invoices = persisted<Invoice>("invoices.invoices", mockInvoices);
+  private get invoices(): Invoice[] {
+    return this._invoices.get();
+  }
+  private set invoices(v: Invoice[]) {
+    this._invoices.set(v);
+  }
 
   async list(params: InvoiceListParams = {}): Promise<InvoiceListResult> {
     await delay(300);
@@ -84,6 +104,41 @@ class MockInvoiceAdapter implements InvoiceAdapter {
   async get(id: string): Promise<Invoice | null> {
     await delay(200);
     return this.invoices.find((i) => i.id === id) ?? null;
+  }
+
+  async listPendingInvoices(params: { projectId?: string } = {}): Promise<PendingInvoiceSummary[]> {
+    await delay(300);
+    const [{ items: issuedPOs }, { items: grns }, allLineItems] = await Promise.all([
+      purchaseOrdersAdapter.list({ status: "issued", projectId: params.projectId, pageSize: 1000 }),
+      grnAdapter.list({ projectId: params.projectId, pageSize: 1000 }),
+      grnAdapter.listAllLineItems(),
+    ]);
+
+    const invoicedPOIds = new Set(this.invoices.map((i) => i.purchaseOrderId));
+
+    const summaries: PendingInvoiceSummary[] = [];
+    for (const po of issuedPOs) {
+      if (invoicedPOIds.has(po.id)) continue; // already has at least one Invoice — not "pending" anymore
+      const poGRNs = grns.filter((g) => g.purchaseOrderId === po.id);
+      if (poGRNs.length === 0) continue; // nothing received yet — nothing to invoice
+
+      const grnIds = new Set(poGRNs.map((g) => g.id));
+      const receivedValue = allLineItems.filter((li) => grnIds.has(li.grnId)).reduce((sum, li) => sum + li.receivedQuantity * li.rate, 0);
+      const lastReceivedAt = poGRNs.reduce((latest, g) => (g.receivedAt > latest ? g.receivedAt : latest), "");
+
+      summaries.push({
+        purchaseOrderId: po.id,
+        poNumber: po.poNumber,
+        vendorId: po.vendorId,
+        projectId: po.projectId,
+        lastReceivedAt,
+        grnCount: poGRNs.length,
+        receivedValue,
+      });
+    }
+
+    summaries.sort((a, b) => (a.lastReceivedAt < b.lastReceivedAt ? 1 : a.lastReceivedAt > b.lastReceivedAt ? -1 : 0));
+    return summaries;
   }
 
   async create(input: CreateInvoiceInput, _actor: InvoiceActor): Promise<Invoice> {

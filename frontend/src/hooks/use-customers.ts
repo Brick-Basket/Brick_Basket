@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import {
   customersAdapter,
   type CustomerActor,
+  type CustomerListParams,
+  type CustomerListResult,
 } from "@/lib/api/adapters/customers-adapter";
 import type { Customer, CreateCustomerInput, UpdateCustomerInput } from "@/types/domain/customer";
 
@@ -40,6 +42,52 @@ export function useCustomers() {
   const refetch = useCallback(() => setReloadToken((t) => t + 1), []);
 
   return { status, error, customers, refetch };
+}
+
+/**
+ * One server-shaped page of customers for `/admin/customers` (search/source
+ * filter, sort, pagination all resolved by the adapter). `status` is
+ * "loading" only until the first page arrives; later param changes keep the
+ * previous page visible (`isFetching` flags the in-flight refresh) so typing
+ * in the search box doesn't flash a skeleton on every keystroke.
+ */
+export function useCustomersPage(params: CustomerListParams) {
+  const [status, setStatus] = useState<Status>("idle");
+  const [isFetching, setIsFetching] = useState(false);
+  const [result, setResult] = useState<CustomerListResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
+
+  const { search, source, sortBy, sortDir, page, pageSize } = params;
+
+  useEffect(() => {
+    let cancelled = false;
+    setIsFetching(true);
+    setError(null);
+    customersAdapter
+      .listPaged({ search, source, sortBy, sortDir, page, pageSize })
+      .then((res) => {
+        if (cancelled) return;
+        setResult(res);
+        setStatus("success");
+        setIsFetching(false);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        setStatus("error");
+        setIsFetching(false);
+        setError(e instanceof Error ? e.message : "Could not load customers. Please try again.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [search, source, sortBy, sortDir, page, pageSize, reloadToken]);
+
+  // Report "loading" (skeleton) only before the first result exists.
+  const effectiveStatus: Status = result === null && status !== "error" ? "loading" : status;
+  const refetch = useCallback(() => setReloadToken((t) => t + 1), []);
+
+  return { status: effectiveStatus, isFetching, error, result, refetch };
 }
 
 /** Single-customer lookup (by id), for the Customer detail page. */

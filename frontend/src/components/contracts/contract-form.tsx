@@ -42,11 +42,20 @@ function today() {
 export function ContractForm({
   mode,
   contract,
+  prefill,
   onSuccess,
   onCancel,
 }: {
   mode: "create" | "edit";
   contract?: Contract;
+  /**
+   * Owner correction (Final Query #2): a converted lead "should move to
+   * contracts for contract conversion". `/admin/contracts/new?leadId=…`
+   * passes the converted lead's customer/city/subject here so the contract
+   * is drafted from the lead instead of re-keyed, and the new contract
+   * carries `leadId` back to the lead it came from.
+   */
+  prefill?: { customerId?: string; leadId?: string; title?: string; city?: string; state?: string };
   onSuccess: (contract: Contract) => void;
   onCancel: () => void;
 }) {
@@ -67,11 +76,11 @@ export function ContractForm({
   } = useForm<ContractFormValues>({
     resolver: zodResolver(contractFormSchema),
     defaultValues: {
-      title: contract?.title ?? "",
-      customerId: contract?.customerId ?? "",
+      title: contract?.title ?? prefill?.title ?? "",
+      customerId: contract?.customerId ?? prefill?.customerId ?? "",
       projectId: contract?.projectId ?? "",
-      city: contract?.city ?? "",
-      state: contract?.state ?? "",
+      city: contract?.city ?? prefill?.city ?? "",
+      state: contract?.state ?? prefill?.state ?? "",
       contractCategory: contract?.contractCategory ?? "ihb",
       servicesDescription: contract?.servicesDescription ?? "",
       packageCriteria: contract?.packageCriteria ?? "",
@@ -99,6 +108,7 @@ export function ContractForm({
         {
           title: values.title,
           customerId: values.customerId,
+          leadId: prefill?.leadId,
           projectId: values.projectId || undefined,
           city: values.city,
           state: values.state,

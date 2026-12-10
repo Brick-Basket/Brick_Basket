@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useRouter, useSearchParams } from "next/navigation";
+import { resolveNext } from "@/lib/auth/safe-next";
 import { Loader2, AlertTriangle } from "lucide-react";
 import { useSession } from "@/components/providers/auth-provider";
 import { Button } from "@/components/ui/button";
@@ -68,7 +69,7 @@ export function RegisterForm() {
 
   useEffect(() => {
     if (status === "authenticated" && session) {
-      router.replace(next ?? PORTAL_ROUTES.home);
+      router.replace(resolveNext(next, ["customer"], PORTAL_ROUTES.home));
     }
   }, [status, session, next, router]);
 
@@ -78,7 +79,7 @@ export function RegisterForm() {
     setError(null);
     try {
       const newSession = await registerSession({ name: values.name, email: values.email, password: values.password });
-      router.replace(next ?? PORTAL_ROUTES.home);
+      router.replace(resolveNext(next, ["customer"], PORTAL_ROUTES.home));
       void newSession;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");

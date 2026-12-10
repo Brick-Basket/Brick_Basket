@@ -13,11 +13,12 @@ import { useSession } from "@/components/providers/auth-provider";
 import { useCreateCostEntry, useUpdateCostEntry } from "@/hooks/use-cost";
 import { CONTRACT_CATEGORY_CONFIG, CONTRACT_CATEGORY_ORDER } from "@/components/contracts/contract-category-config";
 import { useProjects } from "@/hooks/use-projects";
+import { useProjectContext } from "@/components/providers/project-provider";
 import type { CostEntry } from "@/types/domain/cost-entry";
 
 const costFormSchema = z.object({
   projectId: z.string().min(1, "Select a project"),
-  category: z.enum(["civil", "electrical", "plumbing_sanitary", "mechanical", "finishing", "labour", "design_consultancy", "other"]),
+  category: z.enum(["civil", "electrical", "plumbing_sanitary", "mechanical", "finishing", "labour", "design_consultancy", "earthwork", "rcc", "masonry", "plaster", "flooring", "painting", "waterproofing", "joinery", "external_works", "other"]),
   budgetAmount: z.coerce.number().nonnegative("Budget can't be negative"),
   actualAmount: z.coerce.number().nonnegative("Actual can't be negative"),
   notes: z.string().optional(),
@@ -49,6 +50,8 @@ export function CostForm({
   const { submit: createEntry, status: createStatus, error: createError } = useCreateCostEntry();
   const { submit: updateEntry, status: updateStatus, error: updateError } = useUpdateCostEntry();
   const { projects: allProjects } = useProjects();
+  // Final Query #6: the project is chosen once (top bar) — new records default to it and cannot be filed against another.
+  const { selected: selectedProject } = useProjectContext();
 
   const {
     register,
@@ -57,7 +60,7 @@ export function CostForm({
   } = useForm<CostFormValues>({
     resolver: zodResolver(costFormSchema),
     defaultValues: {
-      projectId: entry?.projectId ?? "",
+      projectId: entry?.projectId ?? selectedProject?.id ?? "",
       category: entry?.category ?? "civil",
       budgetAmount: entry?.budgetAmount ?? 0,
       actualAmount: entry?.actualAmount ?? 0,
@@ -88,8 +91,8 @@ export function CostForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Project" htmlFor="cost-project" required error={errors.projectId?.message} hint={mode === "edit" ? "Can't be changed after creation." : undefined}>
           <Select id="cost-project" disabled={mode === "edit"} invalid={!!errors.projectId} {...register("projectId")}>
-            <option value="">Select a project…</option>
-            {allProjects.map((p) => (
+            {!(selectedProject && mode !== "edit") && <option value="">Select a project…</option>}
+            {(selectedProject && mode !== "edit" ? allProjects.filter((q) => q.id === selectedProject.id) : allProjects).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>

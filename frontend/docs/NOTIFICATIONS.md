@@ -38,6 +38,16 @@ Every rule is gated on the exact `PermissionKey` its underlying report requires 
 
 This table was sized specifically so every one of the 8 demo personas (`src/lib/auth/mock-users.ts`) sees at least one real, live notification from their own permission set.
 
+## Admin-composed broadcasts (Notifications-module pass)
+
+The rule table above is entirely computed — every row is "does this already-existing record need attention," never something anyone typed. `claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #3/#6 flagged the missing complement: an admin screen to compose an arbitrary title/message/severity and push it to some or all customers or staff, the way the reference site's own Notifications screen does.
+
+`BroadcastNotification` (`src/types/domain/broadcast.ts`) is the one genuinely persisted record in this module — see that type's header comment. `/admin/notifications` (gated on `notifications:broadcast`, held by `admin` only) is the compose screen: Send To (Everyone / All Customers / All Staff / a specific role), Notification Type (Info/Success/Warning/Alert — "Alert" reuses the existing `"urgent"` severity; `"success"` is new, added alongside), Title, Message, Send — plus a "Sent" history list below it.
+
+A sent broadcast is folded straight into the same `AppNotification[]` feed every rule above already contributes to, under a new `"broadcast"` category (id `broadcast:<id>`) — `NotificationsAdapter.getForUser()` fetches every broadcast and includes only the ones whose `audience` matches the viewing user (`"all"` always; `"customers"`/`"staff"` by the same customer/staff split every rule above already uses; a specific `Role` only if the user holds it). Verified live: a broadcast sent to `"all"` appeared on a customer persona's `/dashboard` feed; one sent to `"staff"` correctly did not.
+
+Same caveats as every rule above: in-app only, nothing marked "read," no edit or recall after sending — a broadcast simply stays in every targeted user's feed forever once sent (there's no superseding-event shape here the way Site Update/Payment/Progress have, since nothing about a broadcast ever changes state). A real backend should add genuine per-user dismissal before this ships past demo.
+
 ## Consumers
 
 `useNotifications()` (`src/hooks/use-notifications.ts`, 60s polling while mounted) is the single source every surface reads from, so none of them can disagree:

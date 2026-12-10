@@ -1,3 +1,4 @@
+import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { CostEntry, CreateCostEntryInput, UpdateCostEntryInput } from "@/types/domain/cost-entry";
 import type { ContractCategory } from "@/types/domain/contract";
 import { mockCostEntries } from "@/data/mock/cost-entries";
@@ -45,7 +46,13 @@ export interface CostAdapter {
 }
 
 class MockCostAdapter implements CostAdapter {
-  private items: CostEntry[] = [...mockCostEntries];
+  private _items = persisted<CostEntry>("cost.items", mockCostEntries);
+  private get items(): CostEntry[] {
+    return this._items.get();
+  }
+  private set items(v: CostEntry[]) {
+    this._items.set(v);
+  }
 
   async list(params: CostListParams = {}): Promise<CostListResult> {
     await delay(300);

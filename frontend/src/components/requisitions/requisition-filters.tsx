@@ -17,7 +17,7 @@ import type { PurchaseRequisitionStatus } from "@/types/domain/requisition";
  */
 export function RequisitionFilters({ value, onChange }: { value: RequisitionListParams; onChange: (next: RequisitionListParams) => void }) {
   const { projects: allProjects } = useProjects();
-  const { setSelectedId } = useProjectContext();
+  const { selected: selectedProject, setSelectedId } = useProjectContext();
   return (
     <FilterBar>
       <SearchInput
@@ -40,6 +40,8 @@ export function RequisitionFilters({ value, onChange }: { value: RequisitionList
           </option>
         ))}
       </Select>
+      {/* Final Query #6: the project is chosen ONCE, in the top bar — module filters no longer ask again. */}
+      {!selectedProject && (
       <Select
         value={value.projectId ?? ""}
         onChange={(e) => {
@@ -57,6 +59,7 @@ export function RequisitionFilters({ value, onChange }: { value: RequisitionList
           </option>
         ))}
       </Select>
+      )}
     </FilterBar>
   );
 }

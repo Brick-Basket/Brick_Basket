@@ -12,6 +12,8 @@ interface AuthContextValue {
   login: (input: LoginInput) => Promise<Session>;
   register: (input: RegisterInput) => Promise<Session>;
   logout: () => Promise<void>;
+  /** Pushes the session's expiry out by a fresh window — see `SessionExpiryWarning`. */
+  extendSession: () => Promise<Session>;
 }
 
 const AuthContext = React.createContext<AuthContextValue | null>(null);
@@ -32,7 +34,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refresh = React.useCallback(() => {
     const current = authAdapter.getSession();
-    setSession(current);
+    // The expiry poll re-reads the session from storage every minute, which
+    // always yields a brand-new object. Keep the existing object when nothing
+    // changed, so every hook keyed on the session does not reload and flash
+    // its loading state once a minute.
+    setSession((prev) => (JSON.stringify(prev) === JSON.stringify(current) ? prev : current));
     setStatus(current ? "authenticated" : "unauthenticated");
   }, []);
 
@@ -56,6 +62,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return newSession;
   }, []);
 
+  const extendSession = React.useCallback(async () => {
+    const extended = await authAdapter.extendSession();
+    setSession(extended);
+    setStatus("authenticated");
+    return extended;
+  }, []);
+
   const logout = React.useCallback(async () => {
     await authAdapter.logout();
     setSession(null);
@@ -63,7 +76,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ status, session, login, register, logout }}>
+    <AuthContext.Provider value={{ status, session, login, register, logout, extendSession }}>
       {children}
     </AuthContext.Provider>
   );

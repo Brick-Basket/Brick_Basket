@@ -1,5 +1,7 @@
 "use client";
 
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { costAdapter } from "@/lib/api/adapters/cost-adapter";
 import { useEffect, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -110,6 +112,20 @@ function AdminProjectCostContent() {
             Add Cost Entry
           </Button>
         </PermissionGuard>
+      </div>
+
+      <div className="flex justify-end">
+
+        <ExportExcelButton
+
+          filename="project-cost"
+
+          sheetName="Project Cost"
+
+          fetchRecords={() => costAdapter.list({ ...filters, page: 1, pageSize: 100000 }).then((r) => r.items as object[])}
+
+        />
+
       </div>
 
       <CostFilters value={filters} onChange={handleFiltersChange} />

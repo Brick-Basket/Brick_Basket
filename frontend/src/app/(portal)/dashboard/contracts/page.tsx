@@ -1,5 +1,7 @@
 "use client";
 
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { contractsAdapter } from "@/lib/api/adapters/contracts-adapter";
 import { useRouter } from "next/navigation";
 import { FileSignature } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -52,6 +54,16 @@ function MyContractsContent() {
       <div>
         <h1 className="font-heading text-2xl font-semibold text-ink">My Contracts</h1>
         <p className="text-sm text-ink-muted">Review and respond to contracts BrickBasket has sent you.</p>
+      </div>
+
+      <div className="flex justify-end">
+        <ExportExcelButton
+          filename="my-contracts"
+          sheetName="Contracts"
+          fetchRecords={async () =>
+            customerId ? (await contractsAdapter.list({ customerId, page: 1, pageSize: 100000 })).items.filter((c) => c.status !== "draft") : []
+          }
+        />
       </div>
 
       {status === "loading" && (

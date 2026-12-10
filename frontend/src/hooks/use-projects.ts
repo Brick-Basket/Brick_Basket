@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { projectsAdapter, type ProjectActor } from "@/lib/api/adapters/projects-adapter";
-import type { Project, UpdateProjectInput } from "@/types/domain/project";
+import type { CreateProjectInput, Project, UpdateProjectInput } from "@/types/domain/project";
 import type { ProjectProgressLogEntry } from "@/types/domain/project-progress-log";
 
 type Status = "idle" | "loading" | "success" | "error";
@@ -86,6 +86,63 @@ export function useProject(id: string | null) {
   const refetch = useCallback(() => setReloadToken((t) => t + 1), []);
 
   return { status, error, project, refetch };
+}
+
+/**
+ * Mutation hook for `ProjectsAdapter.create` — backs the admin Projects
+ * module's "New Project" form (`claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap
+ * #1). Separate from `useUpdateProject` below since create/update have
+ * different payload shapes (`CreateProjectInput` always wants `name`
+ * +`location`; update is a partial patch).
+ */
+export function useCreateProject() {
+  const [status, setStatus] = useState<Status>("idle");
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = useCallback(async (input: CreateProjectInput, actor: ProjectActor) => {
+    setStatus("loading");
+    setError(null);
+    try {
+      const result = await projectsAdapter.create(input, actor);
+      setStatus("success");
+      return result;
+    } catch (e) {
+      setStatus("error");
+      setError(e instanceof Error ? e.message : "Could not create the project. Please try again.");
+      return null;
+    }
+  }, []);
+
+  return { submit, status, error };
+}
+
+/**
+ * General-purpose mutation hook for `ProjectsAdapter.update` — the admin
+ * Projects module's edit surface (status, dates, specs, assigned
+ * engineer). `useUpdateProjectProgress` below predates this and remains
+ * the call site for the Customer Module's progress-only editor; both wrap
+ * the same adapter method, `UpdateProjectInput` just widened this pass to
+ * cover the new fields (see `project.ts`).
+ */
+export function useUpdateProject() {
+  const [status, setStatus] = useState<Status>("idle");
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = useCallback(async (id: string, patch: UpdateProjectInput, actor: ProjectActor) => {
+    setStatus("loading");
+    setError(null);
+    try {
+      const result = await projectsAdapter.update(id, patch, actor);
+      setStatus("success");
+      return result;
+    } catch (e) {
+      setStatus("error");
+      setError(e instanceof Error ? e.message : "Could not update the project. Please try again.");
+      return null;
+    }
+  }, []);
+
+  return { submit, status, error };
 }
 
 /**

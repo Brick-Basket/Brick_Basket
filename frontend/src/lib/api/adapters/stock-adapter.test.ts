@@ -73,7 +73,7 @@ describe("stockAdapter — cross-module trace (GRN / Store Requisition / Wastage
   it("traces an issued Store Requisition and a Wastage entry into getTrace's consumed figures", async () => {
     const projectId = `proj_test_stock_mr_${Math.random().toString(36).slice(2, 8)}`;
     const requisition = await storeRequisitionsAdapter.create(
-      { projectId, requestDate: "2026-09-12", material: "cement", uom: "bag", requestedQuantity: 20 },
+      { projectId, requestDate: "2026-09-12", material: "cement", uom: "bag_50kg", requestedQuantity: 20 },
       TEST_ACTOR,
     );
     await storeRequisitionsAdapter.submit(requisition.id, TEST_ACTOR);

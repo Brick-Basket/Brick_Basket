@@ -15,6 +15,7 @@ import { DPRWorkItemsEditor } from "@/components/dpr/dpr-work-items-editor";
 import { DPR_MANPOWER_CATEGORIES } from "@/components/dpr/dpr-manpower-config";
 import { dprFormSchema, type DPRFormValues } from "@/components/dpr/dpr-form-schema";
 import { useProjects } from "@/hooks/use-projects";
+import { useProjectContext } from "@/components/providers/project-provider";
 import type { DPR, DPRManpowerEntry, DPRWorkItemEntry, CreateDPRManpowerInput, CreateDPRWorkItemInput } from "@/types/domain/dpr";
 
 /**
@@ -46,6 +47,8 @@ export function DPRForm({
   const { submit: createDpr, status: createStatus, error: createError } = useCreateDPR();
   const { submit: updateDpr, status: updateStatus, error: updateError } = useUpdateDPR();
   const { projects: allProjects } = useProjects();
+  // Final Query #6: the project is chosen once (top bar) — new records default to it and cannot be filed against another.
+  const { selected: selectedProject } = useProjectContext();
 
   const manpowerByCategory = new Map((initialManpower ?? []).map((m) => [m.category, m]));
 
@@ -58,7 +61,7 @@ export function DPRForm({
   } = useForm<DPRFormValues>({
     resolver: zodResolver(dprFormSchema),
     defaultValues: {
-      projectId: dpr?.projectId ?? "",
+      projectId: dpr?.projectId ?? selectedProject?.id ?? "",
       reportDate: dpr?.reportDate ?? new Date().toISOString().slice(0, 10),
       notes: dpr?.notes ?? "",
       manpower: DPR_MANPOWER_CATEGORIES.map((cat) => {
@@ -126,8 +129,8 @@ export function DPRForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Project" htmlFor="dpr-project" required error={errors.projectId?.message}>
           <Select id="dpr-project" disabled={mode === "edit"} invalid={!!errors.projectId} {...register("projectId")}>
-            <option value="">Select a project…</option>
-            {allProjects.map((p) => (
+            {!(selectedProject && mode !== "edit") && <option value="">Select a project…</option>}
+            {(selectedProject && mode !== "edit" ? allProjects.filter((q) => q.id === selectedProject.id) : allProjects).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name} — {p.location}
               </option>

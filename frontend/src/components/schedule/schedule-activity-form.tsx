@@ -1,5 +1,6 @@
 "use client";
 
+import { UomSelect, UomSelectField, normalizeUom } from "@/components/ui/uom-select";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -14,6 +15,7 @@ import { FormField } from "@/components/ui/form-field";
 import { useSession } from "@/components/providers/auth-provider";
 import { useCreateScheduleActivity, useUpdateScheduleActivity } from "@/hooks/use-schedule";
 import { useProjects } from "@/hooks/use-projects";
+import { useProjectContext } from "@/components/providers/project-provider";
 import {
   formatMonthKey,
   getMonthKeysInRange,
@@ -53,6 +55,8 @@ export function ScheduleActivityForm({
 }) {
   const { session } = useSession();
   const { projects: allProjects } = useProjects();
+  // Final Query #6: the project is chosen once (top bar) — new records default to it and cannot be filed against another.
+  const { selected: selectedProject } = useProjectContext();
   const { submit: createActivity, status: createStatus, error: createError } = useCreateScheduleActivity();
   const { submit: updateActivity, status: updateStatus, error: updateError } = useUpdateScheduleActivity();
 
@@ -64,7 +68,7 @@ export function ScheduleActivityForm({
   } = useForm<ScheduleActivityFormValues>({
     resolver: zodResolver(scheduleActivityFormSchema),
     defaultValues: {
-      projectId: activity?.projectId ?? "",
+      projectId: activity?.projectId ?? selectedProject?.id ?? "",
       activity: activity?.activity ?? "",
       uom: activity?.uom ?? "",
       quantity: activity?.quantity ?? 1,
@@ -151,8 +155,8 @@ export function ScheduleActivityForm({
         hint={mode === "edit" ? "Can't be changed after creation." : undefined}
       >
         <Select id="schedule-project" disabled={mode === "edit"} invalid={!!errors.projectId} {...register("projectId")}>
-          <option value="">Select a project…</option>
-          {allProjects.map((p) => (
+          {!(selectedProject && mode !== "edit") && <option value="">Select a project…</option>}
+          {(selectedProject && mode !== "edit" ? allProjects.filter((q) => q.id === selectedProject.id) : allProjects).map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
             </option>
@@ -166,7 +170,7 @@ export function ScheduleActivityForm({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Unit" htmlFor="schedule-uom" required error={errors.uom?.message}>
-          <Input id="schedule-uom" placeholder="cum, sq.ft, job…" invalid={!!errors.uom} {...register("uom")} />
+          <UomSelect id="schedule-uom" legacyValue={activity?.uom} invalid={!!errors.uom} {...register("uom")} />
         </FormField>
         <FormField label="Quantity" htmlFor="schedule-quantity" required error={errors.quantity?.message}>
           <Input id="schedule-quantity" type="number" step="any" invalid={!!errors.quantity} {...register("quantity")} />

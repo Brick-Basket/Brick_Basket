@@ -1,3 +1,4 @@
+import { resolveCustomerId } from "@/lib/auth/customer-identity";
 import type { AppNotification } from "@/types/domain/notification";
 import type { CurrentUser } from "@/lib/auth/types";
 import type { PermissionKey } from "@/lib/permissions/permissions";
@@ -12,11 +13,14 @@ import { mrcAdapter } from "@/lib/api/adapters/mrc-adapter";
 import { projectsAdapter } from "@/lib/api/adapters/projects-adapter";
 import { siteUpdatesAdapter } from "@/lib/api/adapters/site-updates-adapter";
 import { paymentAdapter } from "@/lib/api/adapters/payments-adapter";
+import { broadcastAdapter } from "@/lib/api/adapters/broadcast-adapter";
+import type { BroadcastAudience } from "@/types/domain/broadcast";
 import { getTaxRecordStatus } from "@/components/finance/tax-record-math";
 import { getExecutedQuantity, getPercentComplete, getProgressState, getDelayDays } from "@/components/schedule/schedule-progress-math";
 import { LEAD_SOURCE_CONFIG } from "@/components/leads/lead-source-config";
 import { ADMIN_ROUTES, PORTAL_ROUTES } from "@/lib/constants/routes";
 import { formatINR, formatDate } from "@/lib/utils/format";
+import { ADMIN_NOTIFICATIONS_BROADCAST_ENABLED } from "@/lib/constants/feature-flags";
 
 /**
  * Adapter boundary for cross-module Notifications (Part 19). There is
@@ -92,6 +96,21 @@ function truncate(text: string, maxLength: number): string {
   return text.length > maxLength ? `${text.slice(0, maxLength - 1)}…` : text;
 }
 
+/**
+ * Does a `BroadcastNotification`'s audience target this viewer?
+ * `"all"` always matches; `"customers"`/`"staff"` match the viewer's own
+ * customer/staff split (the same split this adapter's two branches already
+ * use); a specific `Role` matches only a viewer holding that exact role —
+ * see `types/domain/broadcast.ts`'s header comment for why the audience
+ * model stops at this granularity rather than a per-user picker.
+ */
+function broadcastTargetsUser(audience: BroadcastAudience, user: CurrentUser, isCustomer: boolean): boolean {
+  if (audience === "all") return true;
+  if (audience === "customers") return isCustomer;
+  if (audience === "staff") return !isCustomer;
+  return user.roles.includes(audience);
+}
+
 class MockNotificationsAdapter implements NotificationsAdapter {
   async getForUser(user: CurrentUser): Promise<AppNotification[]> {
     await delay(300);
@@ -101,9 +120,36 @@ class MockNotificationsAdapter implements NotificationsAdapter {
 
     const notifications: AppNotification[] = [];
 
+    // Admin-composed broadcast notifications (claude/REFERENCE_SITE_ADMIN_AUDIT.md
+    // gap #3/#6) — the one genuinely persisted record this adapter folds
+    // in rather than computes; see BroadcastNotification's header comment.
+    // Disabled 2026-11-12 — not part of the owner writeup, see
+    // feature-flags.ts and docs/OPEN_QUESTIONS.md #92. This restores the
+    // Topbar bell, /dashboard, /dashboard/notifications, and /admin's own
+    // "Needs your attention" section to their pre-broadcast, writeup-era
+    // behavior while the flag is false. Flip ADMIN_NOTIFICATIONS_BROADCAST_ENABLED
+    // to restore the fold-in — nothing else in this block needs to change.
+    if (ADMIN_NOTIFICATIONS_BROADCAST_ENABLED) {
+      const broadcasts = await broadcastAdapter.list();
+      for (const b of broadcasts) {
+        if (!broadcastTargetsUser(b.audience, user, isCustomer)) continue;
+        notifications.push({
+          id: `broadcast:${b.id}`,
+          category: "broadcast",
+          severity: b.severity,
+          message: `${b.title} — ${truncate(b.message, 80)}`,
+          createdAt: b.createdAt,
+          href: isCustomer ? PORTAL_ROUTES.notifications : ADMIN_ROUTES.notifications,
+        });
+      }
+    }
+
     if (isCustomer) {
+      // Portal login id ≠ Customer record id for self-registered accounts —
+      // resolve the Customer by e-mail (see lib/auth/customer-identity.ts).
+      const customerId = (await resolveCustomerId(user)) ?? "__no_customer__";
       if (has("contracts:accept")) {
-        const { items } = await contractsAdapter.list({ customerId: user.id, status: "sent_for_acceptance", pageSize: LARGE_PAGE });
+        const { items } = await contractsAdapter.list({ customerId, status: "sent_for_acceptance", pageSize: LARGE_PAGE });
         for (const c of items) {
           notifications.push({
             id: `contract:${c.id}`,
@@ -116,7 +162,7 @@ class MockNotificationsAdapter implements NotificationsAdapter {
         }
       }
       if (has("mrc:accept")) {
-        const { items } = await mrcAdapter.list({ customerId: user.id, status: "issued", pageSize: LARGE_PAGE });
+        const { items } = await mrcAdapter.list({ customerId, status: "issued", pageSize: LARGE_PAGE });
         for (const m of items) {
           notifications.push({
             id: `mrc:${m.id}`,
@@ -134,7 +180,7 @@ class MockNotificationsAdapter implements NotificationsAdapter {
       // are shaped as "latest per project" rather than a status test.
       // `myProjects` is shared by the Site Update and Progress rules below,
       // so it's fetched once regardless of which permissions this user holds.
-      const myProjects = await projectsAdapter.list({ customerId: user.id });
+      const myProjects = await projectsAdapter.list({ customerId });
 
       if (has("site_updates:read") && myProjects.length > 0) {
         const { items } = await siteUpdatesAdapter.list({ visibleToCustomer: true, pageSize: LARGE_PAGE });
@@ -157,7 +203,7 @@ class MockNotificationsAdapter implements NotificationsAdapter {
       if (has("finance:read")) {
         const { items } = await paymentAdapter.list({
           direction: "receipt",
-          customerId: user.id,
+          customerId,
           sortBy: "paymentDate",
           sortDir: "desc",
           pageSize: 1,

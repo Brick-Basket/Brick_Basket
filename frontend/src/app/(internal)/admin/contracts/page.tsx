@@ -1,5 +1,7 @@
 "use client";
 
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { contractsAdapter } from "@/lib/api/adapters/contracts-adapter";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -14,6 +16,7 @@ import { useCustomers } from "@/hooks/use-customers";
 import { useProjectContext } from "@/components/providers/project-provider";
 import { ContractFilters } from "@/components/contracts/contract-filters";
 import { ContractTable } from "@/components/contracts/contract-table";
+import { ConvertedLeadsQueue } from "@/components/contracts/converted-leads-queue";
 import { ADMIN_ROUTES } from "@/lib/constants/routes";
 import type { ContractListParams } from "@/lib/api/adapters/contracts-adapter";
 
@@ -46,7 +49,7 @@ function AdminContractsContent() {
     sortBy: "createdAt",
     sortDir: "desc",
   });
-  const { status, error, result, refetch } = useContracts(filters);
+  const { status, error, result, refetch } = useContracts({ ...filters, includeUnassigned: true });
   const { customers } = useCustomers();
 
   // BrickBasket "everything interconnected" connectivity fix: follow the
@@ -87,6 +90,22 @@ function AdminContractsContent() {
             New Contract
           </Button>
         </PermissionGuard>
+      </div>
+
+      <ConvertedLeadsQueue />
+
+      <div className="flex justify-end">
+
+        <ExportExcelButton
+
+          filename="contracts"
+
+          sheetName="Contracts"
+
+          fetchRecords={() => contractsAdapter.list({ ...filters, page: 1, pageSize: 100000 }).then((r) => r.items as object[])}
+
+        />
+
       </div>
 
       <ContractFilters value={filters} customers={customers} onChange={handleFiltersChange} />

@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Download, Paperclip } from "lucide-react";
+import Link from "next/link";
+import { Download, ExternalLink, Paperclip } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { ADMIN_ROUTES } from "@/lib/constants/routes";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/domain/status-badge";
 import { ErrorState } from "@/components/domain/error-state";
@@ -12,12 +14,14 @@ import { LoadingSkeleton } from "@/components/domain/loading-skeleton";
 import { ConfirmationDialog } from "@/components/domain/confirmation-dialog";
 import { PermissionGuard } from "@/components/shell/permission-guard";
 import { useSession } from "@/components/providers/auth-provider";
-import { useCustomerId } from "@/hooks/use-customer-id";
+import { useCustomerLink } from "@/hooks/use-customer-id";
+import { usePortalLogin } from "@/hooks/use-portal-login";
 import { useContract, useRespondToContract, useSendContractForAcceptance, useWithdrawContract } from "@/hooks/use-contracts";
 import { contractsAdapter } from "@/lib/api/adapters/contracts-adapter";
 import { ContractStatusTimeline } from "@/components/contracts/contract-status-timeline";
 import { ContractLineItemsTable } from "@/components/contracts/contract-line-items-table";
 import { ContractAuditHistory } from "@/components/contracts/contract-audit-history";
+import { ContractProgressUpdates } from "@/components/contracts/contract-progress-updates";
 import { CONTRACT_STATUS_CONFIG } from "@/components/contracts/contract-status-config";
 import { CONTRACT_CATEGORY_TYPE_CONFIG } from "@/components/contracts/contract-category-type-config";
 import { CONSTRUCTION_PACKAGES } from "@/lib/content/public-site";
@@ -45,7 +49,8 @@ export function ContractDetail({
   onEdit?: () => void;
 }) {
   const { session } = useSession();
-  const customerId = useCustomerId();
+  const { customerId, status: linkStatus } = useCustomerLink();
+  const portalLogin = usePortalLogin(customer?.email);
   const { status, error, contract, audit, refetch } = useContract(contractId);
   const { submit: sendForAcceptance, status: sendStatus, error: sendError } = useSendContractForAcceptance();
   const { submit: withdraw, status: withdrawStatus, error: withdrawError } = useWithdrawContract();
@@ -82,6 +87,11 @@ export function ContractDetail({
   // has to happen here, the same way `useCustomerId()`'s sentinel already
   // protects the list hooks. Scoped to `perspective === "customer"` only;
   // the admin surface intentionally has no such restriction.
+  // While the Customer record for this login is still being resolved (by e-mail),
+  // show a skeleton rather than flashing "no access".
+  if (perspective === "customer" && linkStatus === "loading") {
+    return <LoadingSkeleton className="h-64 w-full" />;
+  }
   if (perspective === "customer" && contract.customerId !== customerId) {
     return <ErrorState variant="forbidden" title="You don't have access to this contract" />;
   }
@@ -142,6 +152,37 @@ export function ContractDetail({
             {contract.state ? `, ${contract.state}` : ""}
             {customer && ` · ${customer.name}`}
           </p>
+          {/*
+           * Interconnection fix: this page never linked out to the
+           * Customer/Project it belongs to, even though
+           * Contract.customerId/.projectId both exist on the data model —
+           * the customer's name above was always plain text, and the
+           * project wasn't mentioned at all. Admin-only, since the
+           * customer portal has no /dashboard/customers/[id] or
+           * /dashboard/projects/[id] detail route to link to.
+           */}
+          {perspective === "admin" && (customer || contract.projectId) && (
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              {customer && (
+                <Link
+                  href={`${ADMIN_ROUTES.customers}/${customer.id}`}
+                  className="inline-flex items-center gap-1 text-ink-muted hover:text-brand-red hover:underline"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+                  {customer.name}
+                </Link>
+              )}
+              {contract.projectId && (
+                <Link
+                  href={`${ADMIN_ROUTES.projects}/${contract.projectId}`}
+                  className="inline-flex items-center gap-1 text-ink-muted hover:text-brand-red hover:underline"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+                  View Project
+                </Link>
+              )}
+            </div>
+          )}
         </div>
         <StatusBadge status={contract.status} config={CONTRACT_STATUS_CONFIG} />
       </div>
@@ -309,6 +350,8 @@ export function ContractDetail({
         )}
       </dl>
 
+      <ContractProgressUpdates contract={contract} perspective={perspective} />
+
       <div className="border-t border-border pt-4">
         <h3 className="mb-3 font-heading text-sm font-semibold text-ink">Acceptance / Audit History</h3>
         <ContractAuditHistory entries={audit} />
@@ -319,7 +362,12 @@ export function ContractDetail({
         onClose={() => setConfirmSend(false)}
         onConfirm={handleSend}
         title="Send for acceptance?"
-        description="The customer will be able to review and accept or decline this contract. You won't be able to edit it while it's out for review — use Withdraw to Draft first if you need to."
+        description={
+          "The customer will be able to review and accept or decline this contract. You won't be able to edit it while it's out for review — use Withdraw to Draft first if you need to." +
+          (customer && portalLogin === false
+            ? ` Heads-up: ${customer.name} has not registered on the portal with ${customer.email} yet, so they won't see this contract until they sign up (or sign in) with that exact e-mail.`
+            : "")
+        }
         confirmLabel="Send"
         loading={sendStatus === "loading"}
         error={sendError}

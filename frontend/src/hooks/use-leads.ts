@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { leadsAdapter, type LeadListParams, type LeadListResult } from "@/lib/api/adapters/leads-adapter";
+import { customersAdapter } from "@/lib/api/adapters/customers-adapter";
+import type { Customer } from "@/types/domain/customer";
 import type { CreateLeadInput, Lead, LeadStatus, UpdateLeadInput } from "@/types/domain/lead";
 import type { LeadActivity } from "@/types/domain/lead-activity";
 
@@ -158,6 +160,58 @@ export function useTransitionLead() {
     } catch (e) {
       setStatus("error");
       setError(e instanceof Error ? e.message : "Could not update status. Please try again.");
+      return null;
+    }
+  }, []);
+
+  return { submit, status, error };
+}
+
+/**
+ * One-click "Convert to Customer" (`claude/REFERENCE_SITE_ADMIN_AUDIT.md`
+ * gap #6, confirmed against the actual code: `customers/new` previously
+ * only ever supported "without first converting a lead" — nothing in
+ * this app auto-created a Customer from a Lead's own data before this).
+ * Composes two existing adapters rather than adding a third one: creates a
+ * `Customer` pre-filled from the lead's `name`/`email`/`phone`, stamped
+ * with `leadId` so the relationship survives (`Customer.leadId` already
+ * existed for exactly this), then transitions the source lead to
+ * `"converted"`. If the transition step fails after the customer was
+ * already created, the error surfaces but the customer record stands —
+ * never silently rolled back, since a partially-failed convert still
+ * leaves real, useful data behind (the same "favor keeping real data over
+ * a clean-looking failure" judgment call `StockForm`'s uom migration used).
+ */
+export function useConvertLeadToCustomer() {
+  const [status, setStatus] = useState<Status>("idle");
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = useCallback(async (lead: Lead, actor: { id: string; name: string }): Promise<Customer | null> => {
+    setStatus("loading");
+    setError(null);
+    try {
+      // Re-use an existing Customer with the same e-mail instead of creating
+      // a duplicate (e.g. the person was already added directly, or a previous
+      // conversion half-failed) — a duplicate would split their contracts
+      // across two records and one of them would never reach their portal.
+      const existing = await customersAdapter.findByEmail(lead.email);
+      const customer =
+        existing ??
+        (await customersAdapter.create(
+          {
+            name: lead.name,
+            email: lead.email,
+            phone: lead.phone,
+            leadId: lead.id,
+          },
+          actor,
+        ));
+      await leadsAdapter.transition(lead.id, "converted");
+      setStatus("success");
+      return customer;
+    } catch (e) {
+      setStatus("error");
+      setError(e instanceof Error ? e.message : "Could not convert this lead to a customer. Please try again.");
       return null;
     }
   }, []);

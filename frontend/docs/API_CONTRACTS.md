@@ -187,17 +187,39 @@ Frontend files: `src/types/domain/customer.ts`, `src/lib/api/adapters/customers-
 
 Errors (all Customer endpoints): `401` unauthenticated, `403` missing permission, `404` unknown customer, `422` validation (e.g. invalid email).
 
-### Project — read + narrow progress update (Customer Module pass + robust progress mapping follow-up)
+### Project — own admin module as of the Projects-module pass (was: read + narrow progress update only, Customer Module pass + robust progress mapping follow-up)
 
-Frontend files: `src/types/domain/project.ts`, `src/lib/api/adapters/projects-adapter.ts` (`ProjectsAdapter`), `src/hooks/use-projects.ts`. `Project` itself has no dedicated Part — see `docs/DATA_MODELS.md`'s header note on this section.
+Frontend files: `src/types/domain/project.ts`, `src/lib/api/adapters/projects-adapter.ts` (`ProjectsAdapter`), `src/hooks/use-projects.ts`. `Project` itself has no dedicated Part — see `docs/DATA_MODELS.md`'s header note on this section. The Projects-module pass (`claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #1) added `/admin/projects` (list) and `/admin/projects/[id]` (detail) and, with them, this entity's first real create path.
 
 `GET /api/projects` — authenticated, no additional permission gate (a customer session is still expected to only ever request/receive its own, via `customerId`). Query params: `customerId?`. Response `200`: `Project[]`.
 
 `GET /api/projects/:id` — same access rule. Response `200`: `Project`. `404` if not found.
 
-`PATCH /api/projects/:id` — `customers:write` (only staff can edit progress today; there is no customer-facing write path for this field). Request body (frontend type: `UpdateProjectInput`): `{ progressPercentage?, source?: "manual" | "schedule_computed", reason? }`. Backend responsibility: on an actual value change, atomically (a) updates `Project.progressPercentage` and (b) appends one `ProjectProgressLogEntry` (`previousPercentage`, `newPercentage`, `source`, `reason?`, `changedBy`/`changedByName` from the authenticated session, `changedAt`) — the frontend's mock adapter does both as separate in-memory writes; a real backend should treat this as one transaction. A no-op call (`progressPercentage` unchanged) should write nothing — neither the Project row nor a log entry. `404` if not found, `422` if `progressPercentage` is outside 0–100.
+`POST /api/projects` — **new, Projects-module pass.** `projects:write` (admin, project_manager). Request body (frontend type: `CreateProjectInput`): `{ name, location, customerId?, status?, plotSizeSqft?, builtUpAreaSqft?, startDate?, expectedCompletionDate?, assignedEngineerId? }`. Only `name`/`location` required. Response `201`: the created `Project`, `status` defaulted to `"planning"` and `progressPercentage` to `0` when omitted. `422` on missing required fields.
+
+`PATCH /api/projects/:id` — **broadened in the Projects-module pass.** `projects:write` for the new fields (`name`/`location`/`customerId`/`status`/`plotSizeSqft`/`builtUpAreaSqft`/`startDate`/`expectedCompletionDate`/`assignedEngineerId`); `customers:write` remains the gate specifically for `progressPercentage` (unchanged — only staff can edit progress, no customer-facing write path for that one field). Request body (frontend type: `UpdateProjectInput`): any of the above, plus `{ progressPercentage?, source?: "manual" | "schedule_computed", reason? }`. Backend responsibility for the `progressPercentage` path specifically, unchanged from before this pass: on an actual value change, atomically (a) updates `Project.progressPercentage` and (b) appends one `ProjectProgressLogEntry` (`previousPercentage`, `newPercentage`, `source`, `reason?`, `changedBy`/`changedByName` from the authenticated session, `changedAt`) — the frontend's mock adapter does both as separate in-memory writes; a real backend should treat this as one transaction. A no-op call (`progressPercentage` unchanged) should write nothing — neither the Project row nor a log entry. `404` if not found, `422` if `progressPercentage` is outside 0–100.
 
 `GET /api/projects/:id/progress-log` — `customers:read`. Response `200`: `ProjectProgressLogEntry[]`, newest first. **No endpoint exists to create an entry directly** — every entry is only ever a side effect of `PATCH /api/projects/:id` above.
+
+**No dedicated "project value" endpoint** — a project's total contract value (shown on the list and detail pages) is computed client-side from `GET /api/contracts?projectId=:id&status=accepted`, the same `getContractValue` math `OutstandingContractSummary` already uses, summed across every matching contract (`getProjectValue`, `src/components/payments/payment-math.ts`). The detail page's Payments tab likewise reuses `GET /api/contracts?projectId=:id`, `GET /api/payments?projectId=:id&direction=receipt`, and `GET /api/documents?projectId=:id` — no new endpoints needed for any of the 4 detail tabs.
+
+**Portfolio-level Payments rollup, Staff-module pass's sibling addition (`claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #3):** the new Portfolio tab on `/admin/finance/payments` also needs no dedicated endpoint — it's `GET /api/contracts?status=accepted` (unfiltered by project) plus `GET /api/payments?direction=receipt` (unpaginated), rolled up client-side per project (`getProjectPaymentsSummaries`/`getPortfolioTotals`, `src/components/payments/payment-math.ts`).
+
+### StaffMember — new entity, Staff-module pass
+
+Frontend files: `src/types/domain/staff.ts`, `src/lib/api/adapters/staff-adapter.ts` (`StaffAdapter`), `src/hooks/use-staff.ts`. Closes `claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #2/#4 — see that file's header comment for why this is a new entity, deliberately kept separate from the `DEMO_USERS` login fixture (`src/lib/auth/mock-users.ts`) rather than an extension of it.
+
+`GET /api/staff` — `staff:read`. Response `200`: `StaffMember[]`. Takes no query params — `/admin/staff` filters/searches client-side over the full roster, same convention as `GET /api/customers`.
+
+`GET /api/staff/:id` — `staff:read`. Response `200`: `StaffMember`. `404` if not found.
+
+`POST /api/staff` — `staff:write`. Request body (frontend type: `CreateStaffMemberInput`): `{ name, email, phone?, roles: Role[] }` — `roles` must be non-empty and may hold more than one `Role` (minus `"customer"`). Response `201`: the created `StaffMember`. `422` if `name`/`email` missing or `roles` is empty.
+
+`PATCH /api/staff/:id` — `staff:write`. Request body (frontend type: `UpdateStaffMemberInput`): any subset of `{ name?, email?, phone?, roles? }`. Sets `updatedAt`. `404` if not found.
+
+**No "assign to project" endpoint of its own** — assigning a staff member to a project is still `PATCH /api/projects/:id` with `assignedEngineerId` (above), this app's one existing single-assignee model; `/admin/staff`'s per-card "assigned to N projects" count is computed client-side by counting `Project.assignedEngineerId` matches across `GET /api/projects`, not a new query.
+
+Errors (all Staff endpoints): `401` unauthenticated, `403` missing permission, `404` unknown staff member, `422` validation (e.g. invalid email, empty `roles`).
 
 ---
 
@@ -346,7 +368,7 @@ Response `200`: a single `ACEItem`. `404` if not found.
 
 ### `POST /api/ace-items` — create — `ace:write`
 
-Request body (frontend type: `CreateACEItemInput`): `{ projectId, category, itemDescription, uom, rate, notes? }`. Backend responsibility: assigns `id` and both timestamps.
+Request body (frontend type: `CreateACEItemInput`): `{ projectId, category, nature?, itemDescription, uom, rate, quantity, notes? }`. `nature` (`"supply"` | `"service"`, optional) feeds the dashboard's Supply/Service planned pies. `quantity` (added per direct stakeholder request, see `docs/CHANGELOG.md` and `docs/DATA_MODELS.md`'s `ACEItem` entry) is this line's planned quantity in `uom` units — the frontend derives `amount = rate * quantity` client-side wherever it's shown (table rows, category/grand totals, CSV export) rather than persisting it, so no `amount` field is sent or stored. Backend responsibility: assigns `id` and both timestamps.
 
 Response `201`: the created `ACEItem`.
 
@@ -976,6 +998,14 @@ Request body (frontend type: `UpdateInvoiceInput`): any subset of `{ invoiceNumb
 
 Response `200`: the updated `Invoice`.
 
+#### `GET /api/invoices/pending` — issued POs with a GRN recorded but no Invoice yet — `finance:read`
+
+Backs `PendingInvoicesPanel` (the "Goods received, not yet invoiced" banner on the Invoices tab) — direct stakeholder feedback: "the GRN I recorded, its receipt was not showing in this tab, whatever amount we will have to pay must be showing in this payment module." Frontend: `InvoiceAdapter.listPendingInvoices` joins `PurchaseOrder` (`status: "issued"`), `GRN`, and `Invoice` at read time rather than this being a stored entity.
+
+Query params, all optional: `projectId` (string, exact match).
+
+Response `200`: `PendingInvoiceSummary[]` — `{ purchaseOrderId, poNumber, vendorId, projectId, lastReceivedAt, grnCount, receivedValue }[]`, one row per issued PO with ≥1 GRN and 0 Invoices, sorted by `lastReceivedAt` descending. `receivedValue` is `Σ(receivedQuantity × rate)` across every line item of every GRN against that PO — see `docs/DATA_MODELS.md`'s `PendingInvoiceSummary` section for the full field table.
+
 Errors (all Invoice endpoints): `401` unauthenticated, `403` missing permission, `404` unknown invoice or purchase order, `422` validation (including the issued-PO rule above).
 
 The invoice-copy fields are metadata-only (`invoiceCopyFileName`/`invoiceCopyFileSizeBytes`) — no file-upload/storage endpoint exists for this part, a scaled-down version of `Document`'s file handling (Part 6).
@@ -1022,7 +1052,7 @@ Response `200`: the updated `Payment`.
 
 Errors (all Payment endpoints): `401` unauthenticated, `403` missing permission, `404` unknown payment/invoice/contract, `422` validation (including the direction-branching rules above).
 
-No dedicated summary/aggregate endpoint — `Invoice.paymentStatus` (unpaid/partially_paid/paid) and the `/dashboard/payments` "Total Received" figure are both computed client-side from `GET /api/payments`, not a backend aggregate in this build, matching Part 15's precedent for `CostEntry` totals.
+No dedicated summary/aggregate endpoint — `Invoice.paymentStatus` (unpaid/partially_paid/paid) and the `/dashboard/payments` "Total Received" figure are both computed client-side from `GET /api/payments`, not a backend aggregate in this build, matching Part 15's precedent for `CostEntry` totals.  The Receipts tab's "Contracts with amount outstanding" panel (`OutstandingContractsPanel`) is the same pattern, one step further — unlike `GET /api/invoices/pending` above, it needs no dedicated endpoint at all: `OutstandingContractSummary[]` is computed client-side (`getOutstandingContracts`, see `docs/DATA_MODELS.md`) by combining `GET /api/contracts?status=accepted` with `GET /api/payments?direction=receipt`, since a Contract's value already lives on the Contract itself (no GRN-style join needed, unlike the pending-invoice case).
 
 ### BankTransaction
 
@@ -1295,7 +1325,7 @@ Response `200`: a single `StoreRequisition`. `404` if not found.
 
 ### `POST /api/store-requisitions` — create — `store_requisitions:create`
 
-Request body (frontend type: `CreateStoreRequisitionInput`): `{ projectId, requestDate, material, otherMaterialName?, uom, requestedQuantity, remarks? }`. `otherMaterialName` is required when `material === "other"` (`422` otherwise — enforced both by the form's zod `.superRefine()` and the adapter's `assertOtherMaterialName`). Backend responsibility: assigns `id`, `requisitionNumber` (display reference, `MR-####`), `requestedBy`/`requestedByName` from the authenticated session, and both timestamps; always starts at `status: "draft"`.
+Request body (frontend type: `CreateStoreRequisitionInput`): `{ projectId, requestDate, material, otherMaterialName?, uom, requestedQuantity, remarks? }`. `uom` is one of ACE's predefined `ACEUnitOfMeasure` codes (`kg | sq_ft | nos | meter | mt | sq_mt | bag_50kg | cu_ft | litre | nos_1000`), reused from `src/components/ace/ace-uom-config.ts` rather than free text. `otherMaterialName` is required when `material === "other"` (`422` otherwise — enforced both by the form's zod `.superRefine()` and the adapter's `assertOtherMaterialName`). Backend responsibility: assigns `id`, `requisitionNumber` (display reference, `MR-####`), `requestedBy`/`requestedByName` from the authenticated session, and both timestamps; always starts at `status: "draft"`.
 
 Response `201`: the created `StoreRequisition`.
 
@@ -1415,6 +1445,28 @@ Errors (all endpoints): `401` unauthenticated, `403` missing permission, `404` u
 **Not part of this contract**: no delete endpoint (no delete action exists anywhere in this module's UI, staff- or admin-side); no endpoint to add media to an existing update (post a new update instead — see `docs/DATA_MODELS.md`); no geolocation field anywhere in the request or response shapes; no presigned-upload endpoints (the mock has no real storage to presign against) — see `docs/FILE_UPLOADS.md`'s "Site Updates media" section (`docs/OPEN_QUESTIONS.md` #69) for the proposed production upload flow (direct-to-storage via presigned URLs, async thumbnail/transcode processing, CDN delivery) and recommended size limits, which a real implementation of `POST /api/site-updates` should be built around instead of a single multipart request straight to the app server.
 
 Permissions: `site_updates:read`/`site_updates:write` are new this pass — `admin`, `project_manager`, and `site_engineer` hold both; `customer` holds `site_updates:read` only. See `docs/ROLES_AND_PERMISSIONS.md`.
+
+---
+
+## Broadcast Notifications (implemented, Notifications-module pass)
+
+Frontend files: `src/types/domain/broadcast.ts`, `src/lib/api/adapters/broadcast-adapter.ts` (`BroadcastAdapter`), `src/hooks/use-broadcasts.ts`. Closes `claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #3/#6 — see `BroadcastNotification`'s header comment (`docs/DATA_MODELS.md`) for why this is the one persisted record in a module that is otherwise a pure computed aggregate (`AppNotification`, see that section above).
+
+### `GET /api/broadcasts` — every broadcast ever sent, newest first — `notifications:broadcast`
+
+No query params — `/admin/notifications`'s "Sent" list is the full history, unpaginated (small, mock-sized dataset; see `docs/OPEN_QUESTIONS.md` for the general "unpaginated while small" convention this follows).
+
+Response `200`: `BroadcastNotification[]`.
+
+### `POST /api/broadcasts` — compose and send a new one — `notifications:broadcast`
+
+Request body (frontend type: `CreateBroadcastInput`): `{ title, message, severity, audience }`. `createdByName` is derived server-side from the authenticated session, never a client-supplied value. `422` if `title`/`message` is blank.
+
+Response `201`: the created `BroadcastNotification`.
+
+**Fold-in, not a separate read endpoint**: a sent broadcast does not get its own per-recipient delivery record. `GET /api/notifications` (the existing `AppNotification` feed endpoint — see that section above) must itself fetch every `BroadcastNotification` and include the ones whose `audience` matches the requesting user (`"all"` always; `"customers"`/`"staff"` by the user's own customer/staff split; a specific `Role` only if the user holds it) under a new `category: "broadcast"`, exactly mirroring `NotificationsAdapter.getForUser()`'s own logic on the frontend. There is no "mark as read" or dismiss for a broadcast, same as every other notification category.
+
+Errors: `401` unauthenticated, `403` missing permission, `422` validation.
 
 ---
 

@@ -13,19 +13,29 @@ import { useSession } from "@/components/providers/auth-provider";
 import { useCreateStoreRequisition, useUpdateStoreRequisition } from "@/hooks/use-store-requisitions";
 import { useMaterialReceiptSummary } from "@/hooks/use-stock";
 import { useProjects } from "@/hooks/use-projects";
+import { useProjectContext } from "@/components/providers/project-provider";
 import { STOCK_MATERIAL_CONFIG, STOCK_MATERIAL_ORDER } from "@/components/stock/stock-material-config";
+import { ACE_UOM_CONFIG, ACE_UOM_ORDER } from "@/components/ace/ace-uom-config";
 import type { StoreRequisition } from "@/types/domain/store-requisition";
 
 // Same conditional-required-`otherMaterialName`-when-"other" pattern fixed
 // for Stock/Wastage in Phase 12 (docs/OPEN_QUESTIONS.md #41(b)) — this new
 // module gets it correct from the start rather than repeating that gap.
+//
+// Unit ("uom") is a predefined dropdown, not free text — direct owner
+// feedback on this screen: "a dropdown of all units should be there,
+// enable it if already added." It reuses ACE's own `ACE_UOM_ORDER`/
+// `ACE_UOM_CONFIG` (see src/components/ace/ace-uom-config.ts), the one
+// predefined units list already in this codebase, rather than building a
+// second one — same "Document 2 correction" precedent ACE's own UOM field
+// went through.
 const storeRequisitionFormSchema = z
   .object({
     projectId: z.string().min(1, "Select a project"),
     requestDate: z.string().min(1, "Select a date"),
     material: z.enum(["cement", "sand", "aggregate", "tmt_steel", "bricks", "tiles", "pipes", "electrical_cable", "paint", "sanitary_fixtures", "other"]),
     otherMaterialName: z.string().optional(),
-    uom: z.string().min(1, "Add a unit"),
+    uom: z.enum(["kg", "sq_ft", "nos", "meter", "mt", "sq_mt", "bag_50kg", "cu_ft", "cu_m", "litre", "nos_1000"]),
     requestedQuantity: z.coerce.number().positive("Must be greater than 0"),
     remarks: z.string().optional(),
   })
@@ -67,6 +77,8 @@ export function StoreRequisitionForm({
   const { submit: createRequisition, status: createStatus, error: createError } = useCreateStoreRequisition();
   const { submit: updateRequisition, status: updateStatus, error: updateError } = useUpdateStoreRequisition();
   const { projects } = useProjects();
+  // Final Query #6: the project is chosen once (top bar) — new records default to it and cannot be filed against another.
+  const { selected: selectedProject } = useProjectContext();
 
   const {
     register,
@@ -77,11 +89,11 @@ export function StoreRequisitionForm({
   } = useForm<StoreRequisitionFormValues>({
     resolver: zodResolver(storeRequisitionFormSchema),
     defaultValues: {
-      projectId: requisition?.projectId ?? "",
+      projectId: requisition?.projectId ?? selectedProject?.id ?? "",
       requestDate: requisition?.requestDate ?? new Date().toISOString().slice(0, 10),
       material: requisition?.material ?? "cement",
       otherMaterialName: requisition?.otherMaterialName ?? "",
-      uom: requisition?.uom ?? "",
+      uom: requisition?.uom ?? "kg",
       requestedQuantity: requisition?.requestedQuantity ?? 0,
       remarks: requisition?.remarks ?? "",
     },
@@ -134,8 +146,8 @@ export function StoreRequisitionForm({
           hint={mode === "edit" ? "Can't be changed after creation." : undefined}
         >
           <Select id="mr-project" disabled={mode === "edit"} invalid={!!errors.projectId} {...register("projectId")}>
-            <option value="">Select a project…</option>
-            {projects.map((p) => (
+            {!(selectedProject && mode !== "edit") && <option value="">Select a project…</option>}
+            {(selectedProject && mode !== "edit" ? projects.filter((q) => q.id === selectedProject.id) : projects).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
@@ -158,7 +170,13 @@ export function StoreRequisitionForm({
           </Select>
         </FormField>
         <FormField label="Unit" htmlFor="mr-uom" required error={errors.uom?.message}>
-          <Input id="mr-uom" placeholder="bags, kg, cu.ft…" invalid={!!errors.uom} {...register("uom")} />
+          <Select id="mr-uom" invalid={!!errors.uom} {...register("uom")}>
+            {ACE_UOM_ORDER.map((u) => (
+              <option key={u} value={u}>
+                {ACE_UOM_CONFIG[u].label}
+              </option>
+            ))}
+          </Select>
         </FormField>
       </div>
 

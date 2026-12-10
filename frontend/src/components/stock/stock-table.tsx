@@ -2,6 +2,7 @@
 
 import { DataTable, type DataTableColumn } from "@/components/domain/data-table";
 import { stockMaterialLabel } from "@/components/stock/stock-material-config";
+import { uomLabel } from "@/components/ace/ace-uom-config";
 import { formatDate } from "@/lib/utils/format";
 import { useProjects } from "@/hooks/use-projects";
 import type { StockEntry } from "@/types/domain/stock-entry";
@@ -39,7 +40,7 @@ export function StockTable({
       sortKey: "date",
       render: (e) => formatDate(e.date),
     },
-    { key: "uom", header: "Unit", hideOnMobile: true, render: (e) => e.uom },
+    { key: "uom", header: "Unit", hideOnMobile: true, render: (e) => uomLabel(e.uom) },
     { key: "openingStock", header: "Opening", hideOnMobile: true, align: "right", render: (e) => e.openingStock.toLocaleString("en-IN") },
     { key: "receivedToday", header: "Received Today", align: "right", render: (e) => e.receivedToday.toLocaleString("en-IN") },
     { key: "consumedToday", header: "Consumed Today", align: "right", render: (e) => e.consumedToday.toLocaleString("en-IN") },

@@ -1,4 +1,5 @@
 import type { StockMaterial } from "@/types/domain/stock-entry";
+import type { ACEUnitOfMeasure } from "@/types/domain/ace-item";
 
 /**
  * Store Material Requisition ("MR") — Store Management §6B: *"MR — Site
@@ -24,6 +25,13 @@ import type { StockMaterial } from "@/types/domain/stock-entry";
  * this app where two modules' material vocabularies are *confirmed* to
  * line up (contrast `docs/OPEN_QUESTIONS.md` #32(d), where GRN's free-text
  * line descriptions do **not** confirmedly map onto `StockMaterial`).
+ *
+ * `uom` reuses `ACEUnitOfMeasure` (the ACE module's own "Document 2
+ * correction" predefined dropdown — see `src/components/ace/ace-uom-config.ts`)
+ * rather than free text, per direct owner feedback on this screen: "a
+ * dropdown of all units should be there, enable it if already added."
+ * ACE already had exactly this list, so this module reuses it rather than
+ * maintaining a second, possibly-diverging units vocabulary.
  *
  * **Status vocabulary and workflow — frontend implementation decisions,
  * not owner-confirmed** (the owner's one-line §6B text names no states at
@@ -65,7 +73,7 @@ export interface StoreRequisition {
   material: StockMaterial;
   /** Free-text name, only meaningful when `material === "other"`. */
   otherMaterialName?: string;
-  uom: string;
+  uom: ACEUnitOfMeasure;
   requestedQuantity: number;
   /** Set once Stores approves or issues — may be less than `requestedQuantity`. Unset while `draft`/`submitted`/`rejected`. */
   approvedIssuedQuantity?: number;
@@ -85,7 +93,7 @@ export type CreateStoreRequisitionInput = {
   requestDate: string;
   material: StockMaterial;
   otherMaterialName?: string;
-  uom: string;
+  uom: ACEUnitOfMeasure;
   requestedQuantity: number;
   remarks?: string;
 };

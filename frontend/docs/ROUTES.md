@@ -38,9 +38,11 @@ All routes exist as real files from Part 1 onward (placeholder page + correct la
 | Route | Purpose | Part |
 |---|---|---|
 | `/admin` | Ops dashboard | 3 |
-| `/admin/leads` | Lead Management | 4 |
+| `/admin/leads` | Lead Management (optional `?leadId=<id>` opens that lead's detail drawer) | 4 |
+| `/admin/projects` | Projects module — list (card grid, search/status filter, "New Project") | Projects-module pass |
+| `/admin/projects/[id]` | Project detail — 4 tabs: Overview & Timeline / Progress Updates / Payments / Documents | Projects-module pass |
 | `/admin/contracts` | Contract Management — list | 5 |
-| `/admin/contracts/new` | Create contract | 5 |
+| `/admin/contracts/new` | Create contract (optional `?leadId=&customerId=` pre-fills from a converted lead; `/admin/contracts?converted=<leadId>` highlights the Converted-leads queue) | 5 |
 | `/admin/contracts/[id]` | Contract detail | 5 |
 | `/admin/contracts/[id]/edit` | Edit contract (draft/declined only) | 5 |
 | `/admin/documents` | Contract Directory — search/filter contracts by city/package type, see document counts (owner corrections pass) | 6 |
@@ -50,6 +52,9 @@ All routes exist as real files from Part 1 onward (placeholder page + correct la
 | `/admin/customers/new` | Create a customer directly, without first converting a Lead | Customer Module, post-Part-20 |
 | `/admin/customers/[id]` | Customer detail — profile, per-linked-project progress (%) editor, Payments, Progress Photographs | Customer Module, post-Part-20 |
 | `/admin/customers/[id]/edit` | Edit customer profile | Customer Module, post-Part-20 |
+| `/admin/staff` | Staff Management — roster card grid, search/role filter, "Add Staff Member" | Staff-module pass |
+| `/admin/reports` | Reports & Analytics — portfolio stat tiles, project-status breakdown, staff workload | Reports-module pass |
+| `/admin/notifications` | Admin-composed broadcast notifications — compose + sent-history list | Notifications-module pass |
 | `/admin/supply-chain/ace` | Accepted Cost Estimate — list + create/edit dialog (permission-gated) | 8 |
 | `/admin/supply-chain/requisitions` | Purchase/Material Requisition — list | 8 |
 | `/admin/supply-chain/requisitions/new` | Create requisition | 8 |

@@ -1,5 +1,7 @@
 "use client";
 
+import { ExportExcelButton } from "@/components/domain/export-excel-button";
+import { fixedAssetsAdapter } from "@/lib/api/adapters/fixed-assets-adapter";
 import { useEffect, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -93,6 +95,20 @@ function AdminFixedAssetsContent() {
             Add Asset
           </Button>
         </PermissionGuard>
+      </div>
+
+      <div className="flex justify-end">
+
+        <ExportExcelButton
+
+          filename="fixed-assets"
+
+          sheetName="Fixed Assets"
+
+          fetchRecords={() => fixedAssetsAdapter.list({ ...filters, page: 1, pageSize: 100000 }).then((r) => r.items as object[])}
+
+        />
+
       </div>
 
       <FixedAssetFilters value={filters} onChange={handleFiltersChange} />

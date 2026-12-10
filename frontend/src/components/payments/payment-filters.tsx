@@ -1,5 +1,6 @@
 "use client";
 
+import { useProjectContext } from "@/components/providers/project-provider";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { FilterBar } from "@/components/domain/filter-bar";
@@ -28,6 +29,7 @@ export function PaymentFilters({
   onChange: (next: PaymentListParams) => void;
   fixedDirection?: PaymentDirection;
 }) {
+  const { selected: selectedProject } = useProjectContext();
   const { projects: allProjects } = useProjects();
   return (
     <FilterBar>
@@ -50,6 +52,8 @@ export function PaymentFilters({
           <option value="receipt">{PAYMENT_DIRECTION_CONFIG.receipt.label}</option>
         </Select>
       )}
+      {/* Final Query #6: the project is chosen ONCE, in the top bar — module filters no longer ask again. */}
+      {!selectedProject && (
       <Select
         value={value.projectId ?? ""}
         onChange={(e) => onChange({ ...value, projectId: e.target.value || undefined, page: 1 })}
@@ -63,6 +67,7 @@ export function PaymentFilters({
           </option>
         ))}
       </Select>
+      )}
     </FilterBar>
   );
 }

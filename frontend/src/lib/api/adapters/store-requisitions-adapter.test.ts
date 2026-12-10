@@ -7,7 +7,7 @@ const STORES = { id: "u_test_store", name: "Test Store Personnel" };
 describe("storeRequisitionsAdapter — draft → submit → approve/reject → issue workflow", () => {
   it("walks a draft MR through submit, approval (with an issuable quantity) and issuance", async () => {
     const mr = await storeRequisitionsAdapter.create(
-      { projectId: "proj_luxury_villa", requestDate: "2026-09-01", material: "cement", uom: "bag (50kg)", requestedQuantity: 100 },
+      { projectId: "proj_luxury_villa", requestDate: "2026-09-01", material: "cement", uom: "bag_50kg", requestedQuantity: 100 },
       REQUESTER,
     );
     expect(mr.status).toBe("draft");
@@ -26,7 +26,7 @@ describe("storeRequisitionsAdapter — draft → submit → approve/reject → i
 
   it("requires a positive approvedIssuedQuantity to approve, and allows rejecting with a reason", async () => {
     const mr = await storeRequisitionsAdapter.create(
-      { projectId: "proj_luxury_villa", requestDate: "2026-09-01", material: "sand", uom: "cum", requestedQuantity: 10 },
+      { projectId: "proj_luxury_villa", requestDate: "2026-09-01", material: "sand", uom: "cu_ft", requestedQuantity: 10 },
       REQUESTER,
     );
     await storeRequisitionsAdapter.submit(mr.id, REQUESTER);
@@ -50,7 +50,7 @@ describe("storeRequisitionsAdapter — draft → submit → approve/reject → i
   it("requires a material name when material is 'other'", async () => {
     await expect(
       storeRequisitionsAdapter.create(
-        { projectId: "proj_luxury_villa", requestDate: "2026-09-01", material: "other", uom: "unit", requestedQuantity: 1 },
+        { projectId: "proj_luxury_villa", requestDate: "2026-09-01", material: "other", uom: "nos", requestedQuantity: 1 },
         REQUESTER,
       ),
     ).rejects.toThrow();
