@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { rfqAdapter, type RFQActor, type RFQListParams, type RFQListResult } from "@/lib/api/adapters/rfq-adapter";
+import { rfqAdapter, type RFQActor, type RFQItemClaim, type RFQListParams, type RFQListResult } from "@/lib/api/adapters/rfq-adapter";
 import type { CreateRFQInput, RFQ, RFQLine, RFQVendorQuote, UpdateRFQInput } from "@/types/domain/rfq";
 
 type Status = "idle" | "loading" | "success" | "error";
@@ -108,6 +108,35 @@ function useMutation<Args extends unknown[], Result>(fn: (...args: Args) => Prom
   );
 
   return { submit, status, error };
+}
+
+/**
+ * OPEN_QUESTIONS #105 — which requisition items already sit in a quote
+ * comparison. Used by the New Quote Comparison form (to grey them out) and
+ * the Requisition screen (to show what is covered).
+ */
+export function useRFQClaims() {
+  const [claims, setClaims] = useState<RFQItemClaim[]>([]);
+  const [status, setStatus] = useState<Status>("idle");
+  useEffect(() => {
+    let cancelled = false;
+    setStatus("loading");
+    rfqAdapter
+      .listClaims()
+      .then((res) => {
+        if (cancelled) return;
+        setClaims(res);
+        setStatus("success");
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setStatus("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return { claims, status };
 }
 
 export function useCreateRFQ() {

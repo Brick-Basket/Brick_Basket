@@ -109,4 +109,60 @@ describe("rfqAdapter — quote → comparison → finalize workflow", () => {
     expect(await purchaseOrdersAdapter.listLineItems(po2.id)).toHaveLength(1);
     expect((await purchaseOrdersAdapter.listClaimedRfqLineIds(rfq.id)).sort()).toEqual([first.id, second.id].sort());
   });
+  it("compares items picked from several requisitions of one project, each item in only one comparison (OPEN_QUESTIONS #105)", async () => {
+    const projectId = `proj_test_multi_${Math.random().toString(36).slice(2, 8)}`;
+    const make = async (lines: { description: string; quantity: number }[]) => {
+      const created = await requisitionsAdapter.create(
+        { projectId, lines: lines.map((l) => ({ source: "additional" as const, description: l.description, uom: "nos", quantity: l.quantity })) },
+        TEST_ACTOR,
+      );
+      await requisitionsAdapter.submit(created.id, TEST_ACTOR);
+      return requisitionsAdapter.decide(created.id, "approved", TEST_ACTOR);
+    };
+    const reqA = await make([{ description: "Item A1", quantity: 10 }, { description: "Item A2", quantity: 20 }]);
+    const reqB = await make([{ description: "Item B1", quantity: 30 }]);
+    const otherProject = await createApprovedRequisition("proj_luxury_villa");
+    const [a1, a2] = await requisitionsAdapter.listLines(reqA.id);
+    const [b1] = await requisitionsAdapter.listLines(reqB.id);
+    if (!a1 || !a2 || !b1) throw new Error("Expected seeded lines.");
+
+    // Requisitions of two different projects cannot share a comparison.
+    await expect(
+      rfqAdapter.create({ requisitionIds: [reqA.id, otherProject.id] }, TEST_ACTOR),
+    ).rejects.toThrow(/same project/);
+
+    // One item from requisition A and the item of requisition B.
+    const rfq = await rfqAdapter.create({ requisitionIds: [reqA.id, reqB.id], materialRequirementIds: [a1.id, b1.id] }, TEST_ACTOR);
+    expect(rfq.requisitionIds).toEqual([reqA.id, reqB.id]);
+    expect(rfq.requisitionId).toBe(reqA.id);
+    expect(rfq.projectId).toBe(projectId);
+    const lines = await rfqAdapter.listLines(rfq.id);
+    expect(lines.map((l) => [l.description, l.requisitionId])).toEqual([
+      ["Item A1", reqA.id],
+      ["Item B1", reqB.id],
+    ]);
+    // Both requisitions list this comparison.
+    expect((await rfqAdapter.list({ requisitionId: reqA.id })).items.map((r) => r.id)).toContain(rfq.id);
+    expect((await rfqAdapter.list({ requisitionId: reqB.id })).items.map((r) => r.id)).toContain(rfq.id);
+
+    // Claimed items cannot be compared twice...
+    await expect(rfqAdapter.create({ requisitionIds: [reqA.id], materialRequirementIds: [a1.id, a2.id] }, TEST_ACTOR)).rejects.toThrow(/already in another/);
+    // ...but the requisition's remaining item can go in a second comparison.
+    const second = await rfqAdapter.create({ requisitionIds: [reqA.id] }, TEST_ACTOR);
+    expect((await rfqAdapter.listLines(second.id)).map((l) => l.description)).toEqual(["Item A2"]);
+    const claims = await rfqAdapter.listClaims();
+    expect(claims.find((c) => c.materialRequirementId === a2.id)?.rfqId).toBe(second.id);
+    // Nothing left of requisition A or B to compare.
+    await expect(rfqAdapter.create({ requisitionId: reqA.id }, TEST_ACTOR)).rejects.toThrow(/already in a quote comparison/);
+
+    // One vendor wins items from both requisitions → one PO carrying both.
+    for (const line of lines) {
+      await rfqAdapter.setVendorQuote(rfq.id, line.id, "vendor_1", 50, TEST_ACTOR);
+      await rfqAdapter.selectVendor(rfq.id, line.id, "vendor_1", TEST_ACTOR);
+    }
+    await rfqAdapter.finalize(rfq.id, TEST_ACTOR);
+    const po = await purchaseOrdersAdapter.create({ rfqId: rfq.id, vendorId: "vendor_1" }, TEST_ACTOR);
+    expect(po.requisitionIds).toEqual([reqA.id, reqB.id]);
+    expect(await purchaseOrdersAdapter.listLineItems(po.id)).toHaveLength(2);
+  });
 });

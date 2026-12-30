@@ -14,3 +14,13 @@ export function isLineFinalized(rfq: Pick<RFQ, "status">, line: Pick<RFQLine, "f
 export function isLineReadyToFinalize(rfq: Pick<RFQ, "status">, line: Pick<RFQLine, "finalizedAt" | "selectedVendorId">): boolean {
   return !isLineFinalized(rfq, line) && !!line.selectedVendorId;
 }
+
+/** Every requisition a comparison draws items from (older records have only the single `requisitionId`). */
+export function getRfqRequisitionIds(rfq: Pick<RFQ, "requisitionId" | "requisitionIds">): string[] {
+  return rfq.requisitionIds && rfq.requisitionIds.length > 0 ? rfq.requisitionIds : [rfq.requisitionId];
+}
+
+/** The requisition one comparison row's item came from. */
+export function getLineRequisitionId(rfq: Pick<RFQ, "requisitionId">, line: Pick<RFQLine, "requisitionId">): string {
+  return line.requisitionId ?? rfq.requisitionId;
+}

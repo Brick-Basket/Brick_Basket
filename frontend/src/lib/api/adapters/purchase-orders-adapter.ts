@@ -1,4 +1,4 @@
-import { isLineFinalized } from "@/lib/utils/rfq-lines";
+import { getRfqRequisitionIds, isLineFinalized } from "@/lib/utils/rfq-lines";
 import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { CreatePurchaseOrderInput, PurchaseOrder, PurchaseOrderLineItem, PurchaseOrderStatus, UpdatePurchaseOrderInput } from "@/types/domain/purchase-order";
 import type { Approval, ApprovalDecision } from "@/types/domain/approval";
@@ -203,6 +203,7 @@ class MockPurchaseOrdersAdapter implements PurchaseOrdersAdapter {
       poNumber: `BB-PO-${new Date().getFullYear()}-${String(this.purchaseOrders.length + 1).padStart(3, "0")}`,
       rfqId: input.rfqId,
       requisitionId: rfq.requisitionId,
+      requisitionIds: getRfqRequisitionIds(rfq),
       projectId: rfq.projectId,
       vendorId: input.vendorId,
       status: "draft",

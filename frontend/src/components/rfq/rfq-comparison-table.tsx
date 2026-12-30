@@ -1,5 +1,6 @@
 "use client";
 
+import { getLineRequisitionId } from "@/lib/utils/rfq-lines";
 import { CheckCircle2, Paperclip, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -50,6 +51,8 @@ export function RFQComparisonTable({
   finalizedLineIds,
   pickedLineIds,
   onTogglePick,
+  requisitionLabels,
+  onOpenRequisition,
 }: {
   rfq: RFQ;
   lines: RFQLine[];
@@ -73,6 +76,13 @@ export function RFQComparisonTable({
   finalizedLineIds?: Set<string>;
   pickedLineIds?: Set<string>;
   onTogglePick?: (lineId: string) => void;
+  /**
+   * OPEN_QUESTIONS #105: when this comparison draws items from more than one
+   * requisition, pass a requisition-id → number map to add a "From" column
+   * telling each row's source requisition (linked when `onOpenRequisition` is set).
+   */
+  requisitionLabels?: Record<string, string>;
+  onOpenRequisition?: (requisitionId: string) => void;
 }) {
   return (
     <div className="max-h-[70vh] overflow-auto rounded-card border border-border">
@@ -85,6 +95,9 @@ export function RFQComparisonTable({
               </th>
             )}
             <th className="px-4 py-3 font-medium text-ink-muted">Material</th>
+            {requisitionLabels && (
+              <th className="whitespace-nowrap px-4 py-3 font-medium text-ink-muted" title="The requisition this item came from">From</th>
+            )}
             <th className="whitespace-nowrap px-4 py-3 font-medium text-ink-muted">UOM</th>
             <th className="whitespace-nowrap px-4 py-3 text-right font-medium text-ink-muted" title="Quantity being requested in this quote comparison">Quote Qty</th>
             <th className="whitespace-nowrap px-4 py-3 text-right font-medium text-ink-muted" title="Total planned quantity for this item on the project (Accepted Cost Estimate)">Scope Qty</th>
@@ -138,6 +151,21 @@ export function RFQComparisonTable({
                   </td>
                 )}
                 <td className="px-4 py-3 text-ink">{line.description}</td>
+                {requisitionLabels && (
+                  <td className="whitespace-nowrap px-4 py-3 text-ink-muted">
+                    {(() => {
+                      const reqId = getLineRequisitionId(rfq, line);
+                      const label = requisitionLabels[reqId] ?? "Requisition";
+                      return onOpenRequisition ? (
+                        <button type="button" className="text-brand-red underline-offset-2 hover:underline" onClick={() => onOpenRequisition(reqId)}>
+                          {label}
+                        </button>
+                      ) : (
+                        label
+                      );
+                    })()}
+                  </td>
+                )}
                 <td className="whitespace-nowrap px-4 py-3 text-ink-muted">{line.uom}</td>
                 <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-ink">{line.quantity.toLocaleString("en-IN")}</td>
                 {(() => {

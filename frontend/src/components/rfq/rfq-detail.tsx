@@ -18,7 +18,8 @@ import { useRFQ, useSetVendorQuote, useRemoveVendorQuote, useSelectVendor, useFi
 import { rfqAdapter } from "@/lib/api/adapters/rfq-adapter";
 import { useVendors } from "@/hooks/use-vendors";
 import { usePurchaseOrders, useClaimedRfqLineIds } from "@/hooks/use-purchase-orders";
-import { isLineFinalized, isLineReadyToFinalize } from "@/lib/utils/rfq-lines";
+import { getRfqRequisitionIds, isLineFinalized, isLineReadyToFinalize } from "@/lib/utils/rfq-lines";
+import { useRequisitions } from "@/hooks/use-requisitions";
 import { RFQComparisonTable } from "@/components/rfq/rfq-comparison-table";
 import { useOrderBalances } from "@/hooks/use-order-balances";
 import { RFQVendorQuoteForm } from "@/components/rfq/rfq-vendor-quote-form";
@@ -77,6 +78,8 @@ export function RFQDetail({
   // Called unconditionally, before the loading/error early returns below —
   // `rfq` may still be undefined on the first render (Rules of Hooks).
   const { project } = useProject(rfq?.projectId ?? null);
+  // OPEN_QUESTIONS #105: requisition numbers for the header links and the "From" column.
+  const { result: requisitionsResult } = useRequisitions({ pageSize: 100 });
 
   if (status === "loading") {
     return (
@@ -207,6 +210,11 @@ export function RFQDetail({
     }
   };
 
+  const sourceRequisitionIds = getRfqRequisitionIds(rfq);
+  const requisitionLabels: Record<string, string> = {};
+  for (const r of requisitionsResult?.items ?? []) requisitionLabels[r.id] = r.requisitionNumber;
+  const multiRequisition = sourceRequisitionIds.length > 1;
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -218,9 +226,15 @@ export function RFQDetail({
             {onOpenRequisition && (
               <>
                 {" · "}
-                <button type="button" className="text-brand-red underline-offset-2 hover:underline" onClick={() => onOpenRequisition(rfq.requisitionId)}>
-                  View source requisition
-                </button>
+                {multiRequisition ? "Source requisitions: " : "Source requisition: "}
+                {sourceRequisitionIds.map((id, i) => (
+                  <span key={id}>
+                    {i > 0 && ", "}
+                    <button type="button" className="text-brand-red underline-offset-2 hover:underline" onClick={() => onOpenRequisition(id)}>
+                      {requisitionLabels[id] ?? "View requisition"}
+                    </button>
+                  </span>
+                ))}
               </>
             )}
           </p>
@@ -292,6 +306,8 @@ export function RFQDetail({
           finalizedLineIds={finalizedLineIds}
           pickedLineIds={pickedLineIds}
           onTogglePick={togglePick}
+          requisitionLabels={multiRequisition ? requisitionLabels : undefined}
+          onOpenRequisition={onOpenRequisition}
           onAddQuoteClick={setAddingQuoteForLine}
           onRemoveQuote={handleRemoveQuote}
           onSelectVendor={handleSelectVendor}

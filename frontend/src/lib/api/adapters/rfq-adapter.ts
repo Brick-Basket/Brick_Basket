@@ -1,5 +1,5 @@
 import { persisted } from "@/lib/api/adapters/persisted-state";
-import { isLineFinalized } from "@/lib/utils/rfq-lines";
+import { getRfqRequisitionIds, isLineFinalized } from "@/lib/utils/rfq-lines";
 import type { CreateRFQInput, RFQ, RFQLine, RFQStatus, RFQVendorQuote, UpdateRFQInput } from "@/types/domain/rfq";
 import { mockRFQs } from "@/data/mock/rfqs";
 import { mockRFQLines } from "@/data/mock/rfq-lines";
@@ -43,7 +43,7 @@ export interface RFQListParams {
   search?: string;
   projectId?: string;
   status?: RFQStatus;
-  /** Backs the "already has an RFQ?" check used by the Requisition detail page and the New RFQ form. */
+  /** Comparisons that draw at least one item from this requisition (OPEN_QUESTIONS #105). */
   requisitionId?: string;
   sortBy?: "createdAt" | "updatedAt" | "status" | "rfqNumber";
   sortDir?: "asc" | "desc";
@@ -58,12 +58,27 @@ export interface RFQListResult {
   pageSize: number;
 }
 
+/** One requisition item that is already part of a quote comparison. */
+export interface RFQItemClaim {
+  materialRequirementId: string;
+  requisitionId: string;
+  rfqId: string;
+  rfqNumber: string;
+}
+
 export interface RFQAdapter {
   list(params?: RFQListParams): Promise<RFQListResult>;
   get(id: string): Promise<RFQ | null>;
   listLines(rfqId: string): Promise<RFQLine[]>;
   listVendorQuotes(rfqId: string): Promise<RFQVendorQuote[]>;
   create(input: CreateRFQInput, actor: RFQActor): Promise<RFQ>;
+  /**
+   * OPEN_QUESTIONS #105 — which requisition items already sit in a quote
+   * comparison (and which one). An item can be in only one comparison; the
+   * New Quote Comparison form greys these out and the Requisition screen
+   * shows them as covered.
+   */
+  listClaims(): Promise<RFQItemClaim[]>;
   update(id: string, patch: UpdateRFQInput, actor: RFQActor): Promise<RFQ>;
   /**
    * `file` — Document 2 correction: optional vendor offer/quotation
@@ -136,7 +151,7 @@ class MockRFQAdapter implements RFQAdapter {
 
     if (params.projectId) items = items.filter((r) => r.projectId === params.projectId);
     if (params.status) items = items.filter((r) => r.status === params.status);
-    if (params.requisitionId) items = items.filter((r) => r.requisitionId === params.requisitionId);
+    if (params.requisitionId) items = items.filter((r) => getRfqRequisitionIds(r).includes(params.requisitionId as string));
     if (params.search) {
       const q = params.search.trim().toLowerCase();
       items = items.filter((r) => r.rfqNumber.toLowerCase().includes(q));
@@ -174,23 +189,76 @@ class MockRFQAdapter implements RFQAdapter {
     return this.quotes.filter((q) => lineIds.has(q.rfqLineId));
   }
 
+  async listClaims(): Promise<RFQItemClaim[]> {
+    await delay(150);
+    const rfqById = new Map(this.rfqs.map((r) => [r.id, r]));
+    const claims: RFQItemClaim[] = [];
+    for (const line of this.lines) {
+      const rfq = rfqById.get(line.rfqId);
+      if (!rfq) continue;
+      claims.push({
+        materialRequirementId: line.materialRequirementId,
+        requisitionId: line.requisitionId ?? rfq.requisitionId,
+        rfqId: rfq.id,
+        rfqNumber: rfq.rfqNumber,
+      });
+    }
+    return claims;
+  }
+
   async create(input: CreateRFQInput, actor: RFQActor): Promise<RFQ> {
     await delay(500);
-    const requisition = await requisitionsAdapter.get(input.requisitionId);
-    if (!requisition) throw new Error("Requisition not found.");
-    if (requisition.status !== "approved") {
-      throw new Error("Only an approved requisition can be sent to Quote Comparison.");
+    const requisitionIds = Array.from(new Set(input.requisitionIds?.length ? input.requisitionIds : input.requisitionId ? [input.requisitionId] : []));
+    if (requisitionIds.length === 0) throw new Error("Choose at least one requisition.");
+
+    // OPEN_QUESTIONS #105 — items from several approved requisitions, one project.
+    const requisitions = [];
+    for (const id of requisitionIds) {
+      const requisition = await requisitionsAdapter.get(id);
+      if (!requisition) throw new Error("Requisition not found.");
+      if (requisition.status !== "approved") {
+        throw new Error("Only an approved requisition can be sent to Quote Comparison.");
+      }
+      requisitions.push(requisition);
     }
-    if (this.rfqs.some((r) => r.requisitionId === input.requisitionId)) {
-      throw new Error("This requisition already has a quote comparison.");
+    const first = requisitions[0];
+    if (!first) throw new Error("Choose at least one requisition.");
+    const projectId = first.projectId;
+    if (requisitions.some((r) => r.projectId !== projectId)) {
+      throw new Error("A quote comparison can only combine requisitions of the same project.");
     }
+
+    const claimedIds = new Set(this.lines.map((l) => l.materialRequirementId));
+    const wanted = input.materialRequirementIds ? new Set(input.materialRequirementIds) : null;
+    const picked: { requisitionId: string; line: Awaited<ReturnType<typeof requisitionsAdapter.listLines>>[number] }[] = [];
+    for (const requisition of requisitions) {
+      const materialLines = await requisitionsAdapter.listLines(requisition.id);
+      for (const ml of materialLines) {
+        if (wanted && !wanted.has(ml.id)) continue;
+        if (claimedIds.has(ml.id)) {
+          if (wanted) throw new Error("One of the chosen items is already in another quote comparison.");
+          continue;
+        }
+        picked.push({ requisitionId: requisition.id, line: ml });
+      }
+    }
+    if (wanted && picked.length !== wanted.size) {
+      throw new Error("One of the chosen items does not belong to the selected requisitions.");
+    }
+    if (picked.length === 0) {
+      throw new Error("Every item of this requisition is already in a quote comparison.");
+    }
+
+    // The comparison draws from exactly the requisitions that contributed an item.
+    const usedRequisitionIds = requisitionIds.filter((id) => picked.some((p) => p.requisitionId === id));
 
     const now = new Date().toISOString();
     const rfq: RFQ = {
       id: `rfq_${Math.random().toString(36).slice(2, 10)}`,
       rfqNumber: `BB-RFQ-${new Date().getFullYear()}-${String(this.rfqs.length + 1).padStart(3, "0")}`,
-      requisitionId: input.requisitionId,
-      projectId: requisition.projectId,
+      requisitionId: usedRequisitionIds[0] ?? first.id,
+      requisitionIds: usedRequisitionIds,
+      projectId,
       status: "draft",
       taxPercent: input.taxPercent ?? 18,
       preparedBy: actor.id,
@@ -201,9 +269,8 @@ class MockRFQAdapter implements RFQAdapter {
     };
     this.rfqs = [rfq, ...this.rfqs];
 
-    const materialLines = await requisitionsAdapter.listLines(input.requisitionId);
     const newLines: RFQLine[] = await Promise.all(
-      materialLines.map(async (ml) => {
+      picked.map(async ({ requisitionId, line: ml }) => {
         let aceRate: number | null = null;
         if (ml.source === "predefined" && ml.aceItemId) {
           const aceItem = await aceAdapter.get(ml.aceItemId);
@@ -213,6 +280,7 @@ class MockRFQAdapter implements RFQAdapter {
           id: `rfql_${Math.random().toString(36).slice(2, 10)}`,
           rfqId: rfq.id,
           materialRequirementId: ml.id,
+          requisitionId,
           description: ml.description,
           uom: ml.uom,
           quantity: ml.quantity,

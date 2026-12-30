@@ -1,5 +1,22 @@
 # Changelog
 
+## Quote Comparison: items from several requisitions (30 Dec 2026)
+
+Owner asked that a Quote Comparison be able to combine items from more than one requisition ("multiple requisitions created, select one item at a time"), and that Finance stay in step with it.
+
+| Before | Now |
+|---|---|
+| One comparison belonged to exactly one requisition; a requisition could be compared only once. | New Quote Comparison: pick a project, then tick individual items from any of its approved requisitions. Items already in another comparison are greyed out with that comparison's number. |
+| The comparison screen named one source requisition. | The header lists every source requisition (links) and a "From" column shows each row's requisition. |
+| The Requisition page offered a single "Create / View Quote Comparison" button. | It lists every comparison holding its items, shows "N of M items in a quote comparison", and offers "Compare remaining N items" until every item is covered. |
+| A PO named one requisition. | A PO carries every requisition its comparison draws from. |
+
+Rules: one comparison covers one project (PO, tax and cost tracking are per project); each item is in at most one comparison; a requisition's remaining items can start another comparison. Older comparisons behave as before. Finance: Cost to Complete, invoices, GSTR and the dashboard pies trace a PO through its comparison row to the cost-estimate item, which is unchanged, so they follow automatically. New test confirms a PO from two requisitions lands in the right Cost to Complete row. See OPEN_QUESTIONS #105.
+
+Files: `rfq.ts` (`RFQ.requisitionIds`, `RFQLine.requisitionId`, `CreateRFQInput`), `purchase-order.ts`, `src/lib/utils/rfq-lines.ts`, `rfq-adapter.ts` (`create` with several requisitions/items, `listClaims`), `purchase-orders-adapter.ts`, `use-rfq.ts`, `use-requisitions.ts` (`useRequisitionsLines`), `rfq-create-form.tsx` (rewritten), `rfq-comparison-table.tsx` ("From" column), `rfq-detail.tsx`, `requisition-detail.tsx`.
+
+Checks: `tsc --noEmit` clean; 152/152 tests (two new: items from two requisitions with the claim and same-project rules, and the Cost to Complete trace). In the running app: two new approved requisitions, one item from one and one from the other became one comparison with both numbers linked in the header and a "From" column; the first requisition then showed "1 of 2 items in a quote comparison" and "Compare remaining 1 item".
+
 ## Quote Comparison: finalize items one at a time (30 Dec 2026)
 
 Reported with screenshots: a Quote Comparison with 3 items could not be finalized until every item had a quote, so a single item could not move on to a Purchase Order by itself.

@@ -133,3 +133,39 @@ export function useDecideRequisition() {
     requisitionsAdapter.decide(id, decision, actor, rejectReason),
   );
 }
+
+/**
+ * Items of several requisitions at once, keyed by requisition id — backs the
+ * item picker on New Quote Comparison (OPEN_QUESTIONS #105).
+ */
+export function useRequisitionsLines(requisitionIds: string[]) {
+  const [linesByRequisition, setLinesByRequisition] = useState<Record<string, MaterialRequirement[]>>({});
+  const [status, setStatus] = useState<Status>("idle");
+  const key = requisitionIds.join(",");
+
+  useEffect(() => {
+    const ids = key ? key.split(",") : [];
+    if (ids.length === 0) {
+      setLinesByRequisition({});
+      setStatus("success");
+      return;
+    }
+    let cancelled = false;
+    setStatus("loading");
+    Promise.all(ids.map(async (id) => [id, await requisitionsAdapter.listLines(id)] as const))
+      .then((pairs) => {
+        if (cancelled) return;
+        setLinesByRequisition(Object.fromEntries(pairs));
+        setStatus("success");
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setStatus("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [key]);
+
+  return { linesByRequisition, status };
+}

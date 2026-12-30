@@ -6,6 +6,7 @@ import { requisitionsAdapter } from "./requisitions-adapter";
 import { invoiceAdapter } from "./invoices-adapter";
 import { paymentAdapter } from "./payments-adapter";
 import { aceAdapter } from "./ace-adapter";
+import { rfqAdapter } from "./rfq-adapter";
 import { costAdapter } from "./cost-adapter";
 import type { ACENature } from "@/types/domain/ace-item";
 
@@ -202,5 +203,37 @@ describe("costToCompleteAdapter — core derivation", () => {
     expect(row?.originalEstimate).toBe(900_000);
     expect(row?.originalEstimateSource).toBe("cost_entry_budget");
     expect(summary.totalOriginalEstimate).toBe(900_000);
+  });
+  it("a Purchase Order built from a comparison of two requisitions flows into the same category row (OPEN_QUESTIONS #105)", async () => {
+    const projectId = `proj_test_ctc_multi_${Math.random().toString(36).slice(2, 8)}`;
+    const ace = await aceAdapter.create(
+      { projectId, category: "labour", nature: "service", itemDescription: "Test service item", uom: "nos", rate: 100, quantity: 1000 },
+      { id: "test", name: "Test" },
+    );
+    const approve = async (quantity: number) => {
+      const created = await requisitionsAdapter.create(
+        { projectId, lines: [{ source: "predefined", aceItemId: ace.id, description: ace.itemDescription, uom: "nos", quantity }] },
+        TEST_ACTOR,
+      );
+      await requisitionsAdapter.submit(created.id, TEST_ACTOR);
+      return requisitionsAdapter.decide(created.id, "approved", TEST_ACTOR);
+    };
+    const reqA = await approve(200);
+    const reqB = await approve(300);
+    const rfq = await rfqAdapter.create({ requisitionIds: [reqA.id, reqB.id] }, TEST_ACTOR);
+    for (const line of await rfqAdapter.listLines(rfq.id)) {
+      await rfqAdapter.setVendorQuote(rfq.id, line.id, "vendor_1", 100, TEST_ACTOR);
+      await rfqAdapter.selectVendor(rfq.id, line.id, "vendor_1", TEST_ACTOR);
+    }
+    await rfqAdapter.finalize(rfq.id, TEST_ACTOR);
+    const po = await purchaseOrdersAdapter.create({ rfqId: rfq.id, vendorId: "vendor_1" }, TEST_ACTOR);
+    await purchaseOrdersAdapter.submit(po.id, TEST_ACTOR);
+    await purchaseOrdersAdapter.decideLevel1(po.id, "approved", TEST_ACTOR);
+
+    const summary = await costToCompleteAdapter.getSummary(projectId);
+    const row = summary.rows.find((r) => r.category === "labour");
+    expect(summary.unallocatedOrderedTotal).toBe(0);
+    expect(row?.orderedServiceTotal).toBe((200 + 300) * 100); // both requisitions' items traced to the ACE category
+    expect(row?.originalEstimate).toBe(100_000);
   });
 });

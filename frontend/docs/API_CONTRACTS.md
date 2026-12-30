@@ -474,7 +474,9 @@ Response `200`: `RFQLine[]`.
 
 Response `200`: `RFQVendorQuote[]` — the frontend groups these by `rfqLineId` client-side to build the comparison table.
 
-### `POST /api/rfqs` — create from an approved requisition — `rfq:compare`
+### `POST /api/rfqs` — create from items of one or more approved requisitions — `rfq:compare`
+
+**Updated 30 Dec 2026 (OPEN_QUESTIONS #105):** body is now `{ requisitionIds: string[], materialRequirementIds?: string[], taxPercent? }` (legacy `{ requisitionId }` = all of that requisition's items not yet compared). Every requisition must be `approved` and belong to the **same project** (`422` otherwise); every chosen item must belong to one of them and not already be in another comparison (`409`). The response `RFQ` carries `requisitionIds`; each line carries `requisitionId`. Add `GET /api/rfqs/claims` (or a `claimedBy` field on requisition lines) so the UI can grey out compared items. The original description below still applies except for the one-RFQ-per-requisition rule, which no longer exists.
 
 Request body (frontend type: `CreateRFQInput`): `{ requisitionId, taxPercent? }` (`taxPercent` defaults to `18` when omitted — a demo GST rate, not an owner-confirmed default). Valid only when the requisition's `status === "approved"` and it doesn't already have an RFQ (`409` otherwise). Backend responsibility: assigns `id`, `rfqNumber` (display reference), both timestamps, and builds `RFQLine[]` from the requisition's `MaterialRequirement[]`, snapshotting each predefined line's `ACEItem.rate`.
 

@@ -322,7 +322,8 @@ Same append-only-log pattern as `ContractAuditEntry`/`LeadActivity`/`DocumentVer
 |---|---|---|---|
 | `id` | `string` | yes | |
 | `rfqNumber` | `string` | yes | backend-assigned display reference |
-| `requisitionId` | `string` | yes | → `PurchaseRequisition.id` — one RFQ per approved requisition, never many |
+| `requisitionId` | `string` | yes | → `PurchaseRequisition.id` — the first source requisition (kept for older records and links). **Changed 30 Dec 2026 (#105): a comparison can draw from several approved requisitions of one project — read the full list through `getRfqRequisitionIds`.** |
+| `requisitionIds` | `string[]` | no | **added 30 Dec 2026 (#105)** — every requisition this comparison draws items from (same project). Missing on older records = `[requisitionId]` |
 | `projectId` | `string` | yes | → `Project.id`, denormalized from the requisition at creation (never a live join) |
 | `status` | `"draft" \| "partially_finalized" \| "finalized"` | yes | **CONFIGURABLE — pending confirmation**, see `docs/OPEN_QUESTIONS.md` #3 and #30 and `docs/STATUS_DEFINITIONS.md`. `partially_finalized` (added 30 Dec 2026, #104) = some items finalized, others still open; it becomes `finalized` when the last open item is finalized |
 | `taxPercent` | `number` | yes | "Tax as applicable" — one RFQ-level rate (e.g. GST %) applied to every line's computed total; a **FRONTEND IMPLEMENTATION DECISION**, see `docs/OPEN_QUESTIONS.md` #30 |
@@ -345,6 +346,7 @@ Relationships: `RFQ → PurchaseRequisition` (one-to-one), `RFQ → RFQLine[]` (
 | `aceItemId` | `string` | conditionally | set when the source line was `"predefined"` |
 | `aceRate` | `number \| null` | yes | a **snapshot** of `ACEItem.rate` at RFQ-creation time (never a live reference, same pattern as `DocumentVersion`); `null` when the source line was `"additional"` (no ACE baseline — "% savings over ACE" shows "—" for that row) |
 | `finalizedAt` | ISO `string \| null` | no | **added 30 Dec 2026 (#104)** — set when this one item is finalized, which locks its quotes and vendor choice and lets it go to a Purchase Order even while other items are still open. A line on an RFQ whose status is `finalized` counts as finalized even without this (older records) — read it through `isLineFinalized` (`src/lib/utils/rfq-lines.ts`) |
+| `requisitionId` | `string` | no | **added 30 Dec 2026 (#105)** — the requisition this row's item came from; missing on older records = the RFQ's `requisitionId` (`getLineRequisitionId`) |
 | `selectedVendorId` | `string \| null` | yes | the "Vendor selection" required by the module — modeled **per line**, not once for the whole RFQ, since different lines can have different lowest bidders; not required to equal the computed L1 vendor. **FRONTEND IMPLEMENTATION DECISION**, see `docs/OPEN_QUESTIONS.md` #30 |
 
 Relationships: `RFQLine → RFQ` (many-to-one), `RFQLine → RFQVendorQuote[]` (one-to-many, up to 3). Amount/savings/tax/total are always computed at render time (`src/components/rfq/rfq-comparison.ts`), never stored, per the field typing conventions above.
@@ -373,6 +375,7 @@ Relationships: `RFQVendorQuote → RFQLine` (many-to-one), `RFQVendorQuote → V
 | `poNumber` | `string` | yes | backend-assigned display reference |
 | `rfqId` | `string` | yes | → `RFQ.id` — the finalized RFQ this PO's vendor group was created from |
 | `requisitionId` | `string` | yes | → `PurchaseRequisition.id`, denormalized from the RFQ at creation (never a live join) |
+| `requisitionIds` | `string[]` | no | **added 30 Dec 2026 (#105)** — every requisition the source comparison draws from; a PO can cover items of several. Missing on older records = `[requisitionId]` |
 | `projectId` | `string` | yes | → `Project.id`, denormalized from the RFQ at creation |
 | `vendorId` | `string` | yes | → `Vendor.id` — every line item on this PO is that vendor's selected quote on the source RFQ |
 | `status` | 7-value union — see `docs/STATUS_DEFINITIONS.md` | yes | **CONFIGURABLE — pending confirmation**, see `docs/OPEN_QUESTIONS.md` #3 and #31 |
