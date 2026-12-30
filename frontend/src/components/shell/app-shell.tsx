@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
 import { Sidebar, NavList } from "@/components/shell/sidebar";
 import { Topbar } from "@/components/shell/topbar";
@@ -43,6 +44,18 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const pathname = usePathname();
+
+  // Every sidebar link is a client-side navigation inside this one shared
+  // layout, so the browser keeps the previous page's scroll position. Picking
+  // a link far down the sidebar (Stock Statement, Cost to Complete…) meant
+  // landing on the new page already scrolled past its content. Reset to the
+  // top whenever the route (path only, not filters in the query string) changes.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    setMobileNavOpen(false);
+  }, [pathname]);
+
   const navGroups = variant === "admin" ? ADMIN_NAV : PORTAL_NAV;
 
   return (

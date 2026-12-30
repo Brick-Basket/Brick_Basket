@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Logo } from "@/components/brand/logo";
@@ -16,11 +17,19 @@ function NavLink({ item }: { item: NavGroup["items"][number] }) {
   const allowed = usePermission(item.permission);
   const active = pathname === item.href || (!EXACT_MATCH_ROUTES.includes(item.href) && pathname.startsWith(`${item.href}/`));
   const Icon = item.icon;
+  const ref = useRef<HTMLAnchorElement>(null);
+
+  // Keep the current page's link visible inside the sidebar's own scroll area
+  // (the list is long; the active item can sit well below the fold).
+  useEffect(() => {
+    if (active) ref.current?.scrollIntoView({ block: "nearest" });
+  }, [active]);
 
   if (!allowed) return null;
 
   return (
     <Link
+      ref={ref}
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={cn(
@@ -61,11 +70,11 @@ export function NavList({ groups }: { groups: NavGroup[] }) {
 
 export function Sidebar({ groups, homeHref }: { groups: NavGroup[]; homeHref: string }) {
   return (
-    <aside className="hidden w-64 shrink-0 flex-col bg-brand-charcoal px-4 py-6 md:flex">
+    <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col self-start bg-brand-charcoal px-4 py-6 md:flex">
       <Link href={homeHref} className="px-3">
         <Logo variant="dark" size="sm" />
       </Link>
-      <div className="mt-8 flex-1 overflow-y-auto">
+      <div className="mt-8 min-h-0 flex-1 overflow-y-auto">
         <NavList groups={groups} />
       </div>
     </aside>

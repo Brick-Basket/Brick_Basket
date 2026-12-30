@@ -1,5 +1,18 @@
 # Changelog
 
+## Admin sidebar: new page opens at the top, sidebar stays in view (30 Dec 2026)
+
+Reported with two screenshots: choosing a link far down the sidebar (Stock Statement) landed on a blank screen, and the page content only appeared after scrolling back up.
+
+| Cause | Fix |
+|---|---|
+| The sidebar was as tall as the whole page and scrolled with it, so reaching a lower link meant scrolling the page first. Moving to a new page then kept that scroll position, leaving the short new page above the screen. | `AppShell` now returns to the top whenever the page path changes (`usePathname`; filters in the address do not trigger it) and closes the mobile menu. |
+| With the page back at the top, the sidebar would have jumped away from the link just chosen. | `Sidebar` is now fixed to the screen height with its own scrolling, and scrolls the current link into view. The sidebar no longer moves with the page. |
+
+Files: `src/components/shell/app-shell.tsx`, `src/components/shell/sidebar.tsx`. The admin dashboard and customer portal share this layout, so both get the fix.
+
+Checks: `tsc --noEmit` clean. In the running app, scrolling to 2,500px and then choosing Wastage opened the page at 0px with the heading on screen and the current link visible in the sidebar. The mobile menu was not re-tested.
+
 ## Owner's round of corrections: stats, Essential rate, +91 phones, "All" category, naming, invoice tax total (30 Dec 2026)
 
 Seven corrections from the owner, all built and checked in the running app.
