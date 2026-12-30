@@ -1,5 +1,15 @@
 # Changelog
 
+## Breadcrumb "Supply Chain" no longer opens "Page not found" (30 Dec 2026)
+
+Reported with a screenshot: `localhost:3000/admin/supply-chain` showed "Page not found".
+
+| Cause | Fix |
+|---|---|
+| The breadcrumb turns every part of the address into a link. "Supply Chain" (also "Stores", "Finance", "Project Management") only groups pages in the sidebar and has no page of its own, so clicking it opened a page that does not exist. This was already so before; it showed up when moving around the Quote Comparison pages. | Those four group names are now plain text in the breadcrumb. Every real page crumb still links. |
+
+Files: `src/components/shell/breadcrumbs.tsx`. Checked in the running app: on the New Quote Comparison page "Supply Chain" is text and "Quote Comparison" still links to the list.
+
 ## Quote Comparison: items from several requisitions (30 Dec 2026)
 
 Owner asked that a Quote Comparison be able to combine items from more than one requisition ("multiple requisitions created, select one item at a time"), and that Finance stay in step with it.
