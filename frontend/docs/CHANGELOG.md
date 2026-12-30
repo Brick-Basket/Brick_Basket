@@ -1,5 +1,21 @@
 # Changelog
 
+## Finance & Accounting audit against the owner's spec: three fixes (30 Dec 2026)
+
+The Finance module (all seven tabs) was checked line by line against the owner's §8 text, by reading the code and exercising every page in the running app. All seven tabs exist and work. The audit found three places where the build did not match the spec or contradicted itself; those are fixed. The rest are listed below as still open.
+
+**Fixed**
+
+| # | Gap | What changed |
+|---|---|---|
+| 1 | **Cost to Complete and Project Cost Accounting disagreed for the same project.** Modern Residence showed Finishing as ₹55,800 in one and ₹9,00,000 in the other, and the total original budget as ₹37,70,800 against ₹48,75,000. Cost to Complete priced only the material already requisitioned, not the whole estimate, then called the difference an overrun. | Original Estimate (A) is now the category's Project Cost Accounting budget, so both screens always agree. A category with no budget row falls back to the project's full Accepted Cost Estimate (ACE rate × ACE quantity). The owner's own example uses the same figures in both tables. Live check: total ₹48,75,000, Finishing ₹9,00,000, Plumbing ₹3,10,000, and 45,75,000 + 5,58,114 = 51,33,114. |
+| 2 | **"Ordered but not yet completed" counted supply as well as service.** The owner's rule: it applies to service and composite works only, not supply. | Only orders for Service items (ACE item nature; Labour and Consultancy default to Service) now count as ordered-not-completed. A supply order not yet received stays in the balance still to procure, so the forecast does not lose it. The row detail panel shows the service part of what was ordered. |
+| 3 | **GSTR Purchase left out services.** The spec says purchases "including service & supply", but rows came only from GRNs, and a service has no GRN. | An invoice from a Service (or Service & Supply) vendor whose purchase order has no GRN now adds a purchase row: taxable value = invoice amount, tax at the PO's rate, GSTIN from the vendor, labelled "Auto from service invoice". A manual row with the same invoice number replaces it. Supply-vendor invoices with no GRN (goods not yet received) are not included. |
+
+**Still open from the same audit** (Open Question #102): Bank & Cash is a manual ledger, so vendor payments do not flow into it and GSTIN is not filled from the vendor code; the Invoices list shows no vendor code, PO number or invoice-copy link; the pro-rata costing by area (₹/sqft) is not built; expected profit is contract minus actual spend while the owner's example uses contract minus budget; cost entries have no supply/service/composite split; the ₹5,000 fixed-asset rule is checked in the form only.
+
+Checks: `tsc --noEmit` clean; 10 adapter tests pass (3 new for Cost to Complete, 2 new for GSTR; one existing expectation updated for the new rule); all seven Finance pages load as Admin with no console errors. Files: `cost-to-complete-adapter.ts`, `cost-to-complete.ts`, `cost-to-complete-summary.tsx`, `cost-to-complete-breakdown-sheet.tsx`, `gstr-adapter.ts`, `gstr-record.ts`, `gstr-table.tsx`, plus tests. Docs: OPEN_QUESTIONS #102 added, #39(a) and (e) annotated, DATA_MODELS updated.
+
 ## Dashboard flicker: blank gap every minute removed (1 Dec 2026)
 
 **What was reported.** On the Admin dashboard the metric cards appeared, then suddenly vanished, leaving a large blank gap above "Value & progress overview", and then came back. It happened repeatedly.

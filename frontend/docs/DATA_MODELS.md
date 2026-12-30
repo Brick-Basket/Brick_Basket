@@ -28,7 +28,7 @@ Project ──▶ WastageEntry[] (per material)
 DPR ──▶ ScheduleProgress ──▶ ProjectSchedule
 MRC ──▶ Customer (acceptance)
 Invoice / Payment ──▶ CostEntry ──▶ CostToComplete
-GRN(purchase) ──▶ GSTRRecord(type="purchase", source="grn" — derived live for GRNs with no manual entry; manual rows have source="manual")
+GRN(purchase) ──▶ GSTRRecord(type="purchase", source="grn" — derived live for GRNs with no manual entry; manual rows have source="manual"); a vendor Invoice from a Service / Service & Supply vendor whose PO has no GRN ──▶ GSTRRecord(type="purchase", source="invoice", no grnId — services have no GRN)
 Contract(accepted) ──▶ GSTRRecord(type="sales") (or a manual saleDescription, no Contract); customer receipts also derive sales rows live (source="receipt", GST 18% assumed inclusive)
 Contract(accepted, no project) ──▶ Project (auto-created on acceptance, linked back via Contract.projectId)
 TaxRecord, FixedAsset — flat ledgers, optionally scoped to Project (FixedAsset also optionally to Vendor)
@@ -853,11 +853,12 @@ There is no `CostToComplete` persisted record and no create/update input types �
 |---|---|---|
 | `projectId` | `string` | → `Project.id` |
 | `category` | `ContractCategory` | the shared 8-value union (Contract/ACEItem/CostEntry/GSTRRecord's category-bearing siblings) |
-| `originalEstimate` (A) | `number` | = that project+category's `CostEntry.budgetAmount`, 0 if none — see the adapter comment for why this substitutes for a direct ACE calculation |
-| `completedToDate` (B) | `number` | = that project+category's `CostEntry.actualAmount`, 0 if none |
+| `originalEstimate` (A) | `number` | = that project+category's `CostEntry.budgetAmount` (Project Cost Accounting — the same figure that screen shows) when one exists, else Σ `ACEItem.rate × ACEItem.quantity` over the project's full Accepted Cost Estimate for the category, else 0. `originalEstimateSource` says which (OPEN_QUESTIONS #102) |
+| `completedToDate` (B) | `number` | = vendor `Invoice` amounts apportioned to the category through each invoice's PO category mix when any are traced, else that project+category's `CostEntry.actualAmount`, else 0 (`completedToDateSource`) |
 | `orderedTotal` | `number` | Σ `quantity × rate` of this project's non-`draft`/non-`rejected` `PurchaseOrder` line items traced to this category via `PurchaseOrder.rfqId → RFQLine.aceItemId → ACEItem.category` — shown for transparency, not one of the owner's five named columns |
-| `orderedNotCompleted` | `number` | `max(0, orderedTotal − completedToDate)` — component 1 of C |
-| `balanceToBeOrdered` | `number` | `max(0, originalEstimate − max(completedToDate, orderedTotal))` — component 2 of C |
+| `orderedServiceTotal` | `number` | the part of `orderedTotal` whose ACE item is a **Service** (`ACEItem.nature`, default Service for Labour/Consultancy) — the only part that can be "ordered but not yet completed" |
+| `orderedNotCompleted` | `number` | `max(0, orderedServiceTotal − invoiced service work)` — component 1 of C; **service & composite only**, supply excluded per owner §8G(c)(1) |
+| `balanceToBeOrdered` | `number` | `max(0, originalEstimate − completedToDate − orderedNotCompleted)` — component 2 of C (material still to procure + service not yet ordered) |
 | `balanceToComplete` (C) | `number` | `orderedNotCompleted + balanceToBeOrdered` |
 | `totalEstimatedValue` (D) | `number` | `completedToDate + balanceToComplete`, exactly the owner's `D = B + C` |
 | `variance` | `number` | `originalEstimate − totalEstimatedValue` — same sign convention as `CostEntry`'s Budget−Actual variance |
