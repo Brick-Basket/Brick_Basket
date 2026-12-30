@@ -150,5 +150,5 @@ export function useSelectVendor() {
 }
 
 export function useFinalizeRFQ() {
-  return useMutation((rfqId: string, actor: RFQActor) => rfqAdapter.finalize(rfqId, actor));
+  return useMutation((rfqId: string, actor: RFQActor, lineIds?: string[]) => rfqAdapter.finalize(rfqId, actor, lineIds));
 }

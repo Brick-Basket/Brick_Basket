@@ -162,9 +162,10 @@ Not user-configurable — a fixed two-value discriminator, not a business status
 | Value | Label (UI) | Meaning |
 |---|---|---|
 | `draft` | In Comparison | Vendor quotes are still being collected/compared; quotes, vendor selections and the tax rate can all still change |
-| `finalized` | Finalized | Every line has a selected vendor; the comparison is locked — Purchase Orders (Part 10) picks up from here |
+| `partially_finalized` | Partly Finalized | **Added 30 Dec 2026 (OPEN_QUESTIONS #104).** Some items are finalized (locked, and can go to a Purchase Order) while the others are still open for quotes. The tax rate is fixed from the first finalization |
+| `finalized` | Finalized | Every item has been finalized; the comparison is fully locked — Purchase Orders (Part 10) picks up from here |
 
-Deliberately a **two-state** flag, not a multi-step approval like Purchase Orders' confirmed two-level approval (Part 10) — the comparison process itself isn't an approval workflow; only the final "lock it in" step is. See `docs/WORKFLOWS.md`'s "RFQ comparison & finalization" section.
+Items are finalized **one at a time or together** (`RFQLine.finalizedAt`); the status above just summarizes how many are done. Deliberately a **simple readiness flag**, not a multi-step approval like Purchase Orders' confirmed two-level approval (Part 10) — the comparison process itself isn't an approval workflow; only the final "lock it in" step is. See `docs/WORKFLOWS.md`'s "RFQ comparison & finalization" section.
 
 ## RFQLine.selectedVendorId / L1 (Part 9)
 

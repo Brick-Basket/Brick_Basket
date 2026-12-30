@@ -48,6 +48,30 @@ export function usePurchaseOrders(params: PurchaseOrderListParams) {
   return { status, error, result, refetch };
 }
 
+/** Quote Comparison line ids already on a Purchase Order, reloaded whenever `reloadKey` changes (e.g. after a PO is created). */
+export function useClaimedRfqLineIds(rfqId: string | null, reloadKey: unknown = 0) {
+  const [ids, setIds] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (!rfqId) {
+      setIds(new Set());
+      return;
+    }
+    let cancelled = false;
+    purchaseOrdersAdapter
+      .listClaimedRfqLineIds(rfqId)
+      .then((res) => {
+        if (!cancelled) setIds(new Set(res));
+      })
+      .catch(() => {
+        if (!cancelled) setIds(new Set());
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [rfqId, reloadKey]);
+  return ids;
+}
+
 /** Single-PO detail + its line items, approvals and audit history, for the detail page. */
 export function usePurchaseOrder(id: string | null) {
   const [status, setStatus] = useState<Status>("idle");

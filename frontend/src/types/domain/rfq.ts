@@ -14,7 +14,7 @@
  * *computed* UI state" framing: the comparison itself isn't an approval
  * workflow, only the final "lock it in and move to PO" step is.
  */
-export type RFQStatus = "draft" | "finalized";
+export type RFQStatus = "draft" | "partially_finalized" | "finalized";
 
 export interface RFQ {
   id: string;
@@ -79,6 +79,15 @@ export interface RFQLine {
    * IMPLEMENTATION DECISION**, see `docs/OPEN_QUESTIONS.md` #30.
    */
   selectedVendorId: string | null;
+  /**
+   * Item-by-item finalization (OPEN_QUESTIONS #104): set when this one line
+   * is locked in and may be turned into a Purchase Order, even while other
+   * lines of the same Quote Comparison are still waiting for quotes.
+   * `undefined`/`null` = still open. A line on an RFQ whose status is
+   * `"finalized"` counts as finalized whether or not this is set (older
+   * records) — always read it through `isLineFinalized`.
+   */
+  finalizedAt?: string | null;
 }
 
 /**

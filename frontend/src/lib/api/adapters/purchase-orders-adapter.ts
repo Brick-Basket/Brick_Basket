@@ -1,3 +1,4 @@
+import { isLineFinalized } from "@/lib/utils/rfq-lines";
 import { persisted } from "@/lib/api/adapters/persisted-state";
 import type { CreatePurchaseOrderInput, PurchaseOrder, PurchaseOrderLineItem, PurchaseOrderStatus, UpdatePurchaseOrderInput } from "@/types/domain/purchase-order";
 import type { Approval, ApprovalDecision } from "@/types/domain/approval";
@@ -72,6 +73,8 @@ export interface PurchaseOrdersAdapter {
   list(params?: PurchaseOrderListParams): Promise<PurchaseOrderListResult>;
   get(id: string): Promise<PurchaseOrder | null>;
   listLineItems(purchaseOrderId: string): Promise<PurchaseOrderLineItem[]>;
+  /** Quote Comparison line ids already carried by some Purchase Order (any status) — lets the UI offer a PO only for lines still unordered. */
+  listClaimedRfqLineIds(rfqId: string): Promise<string[]>;
   listApprovals(purchaseOrderId: string): Promise<Approval[]>;
   listAuditHistory(purchaseOrderId: string): Promise<PurchaseOrderAuditEntry[]>;
   create(input: CreatePurchaseOrderInput, actor: PurchaseOrderActor): Promise<PurchaseOrder>;
@@ -142,6 +145,11 @@ class MockPurchaseOrdersAdapter implements PurchaseOrdersAdapter {
     return { items: items.slice(start, start + pageSize), total, page, pageSize };
   }
 
+  async listClaimedRfqLineIds(rfqId: string): Promise<string[]> {
+    const poIds = new Set(this.purchaseOrders.filter((p) => p.rfqId === rfqId).map((p) => p.id));
+    return this.lineItems.filter((li) => poIds.has(li.purchaseOrderId)).map((li) => li.rfqLineId);
+  }
+
   async get(id: string): Promise<PurchaseOrder | null> {
     await delay(200);
     return this.purchaseOrders.find((p) => p.id === id) ?? null;
@@ -166,21 +174,27 @@ class MockPurchaseOrdersAdapter implements PurchaseOrdersAdapter {
     await delay(500);
     const rfq = await rfqAdapter.get(input.rfqId);
     if (!rfq) throw new Error("Quote Comparison not found.");
-    if (rfq.status !== "finalized") {
-      throw new Error("A Purchase Order can only be created from a finalized quote comparison.");
-    }
-
     const rfqLines = await rfqAdapter.listLines(input.rfqId);
-    const vendorLines = rfqLines.filter((l) => l.selectedVendorId === input.vendorId);
+    // Item-by-item finalization (OPEN_QUESTIONS #104): only items already
+    // finalized can be ordered, so a quote comparison that is still partly
+    // open can already produce a PO for the items that are done.
+    const finalizedLines = rfqLines.filter((l) => isLineFinalized(rfq, l));
+    if (finalizedLines.length === 0) {
+      throw new Error("A Purchase Order can only be created from finalized items of a quote comparison.");
+    }
+    const vendorLines = finalizedLines.filter((l) => l.selectedVendorId === input.vendorId);
     if (vendorLines.length === 0) {
-      throw new Error("This vendor has no selected lines on this quote comparison.");
+      throw new Error("This vendor has no finalized items on this quote comparison.");
     }
 
-    const existingPOIdsForRFQ = new Set(this.purchaseOrders.filter((p) => p.rfqId === input.rfqId).map((p) => p.id));
-    const claimedLineIds = new Set(this.lineItems.filter((li) => existingPOIdsForRFQ.has(li.purchaseOrderId)).map((li) => li.rfqLineId));
-    if (vendorLines.some((l) => claimedLineIds.has(l.id))) {
-      throw new Error("One or more of this vendor's lines on this quote comparison already belong to another Purchase Order.");
+    const claimedLineIds = new Set(await this.listClaimedRfqLineIds(input.rfqId));
+    const alreadyOrdered = vendorLines.filter((l) => claimedLineIds.has(l.id));
+    if (alreadyOrdered.length === vendorLines.length) {
+      throw new Error("This vendor's lines on this quote comparison already belong to another Purchase Order.");
     }
+    // A vendor can win items that were finalized at different times — each
+    // later PO takes only the lines no earlier PO has claimed.
+    const unclaimedVendorLines = vendorLines.filter((l) => !claimedLineIds.has(l.id));
 
     const quotes = await rfqAdapter.listVendorQuotes(input.rfqId);
     const now = new Date().toISOString();
@@ -207,7 +221,7 @@ class MockPurchaseOrdersAdapter implements PurchaseOrdersAdapter {
     };
     this.purchaseOrders = [purchaseOrder, ...this.purchaseOrders];
 
-    const newLineItems: PurchaseOrderLineItem[] = vendorLines.map((line) => {
+    const newLineItems: PurchaseOrderLineItem[] = unclaimedVendorLines.map((line) => {
       const quote = quotes.find((q) => q.rfqLineId === line.id && q.vendorId === input.vendorId);
       return {
         id: `pli_${Math.random().toString(36).slice(2, 10)}`,

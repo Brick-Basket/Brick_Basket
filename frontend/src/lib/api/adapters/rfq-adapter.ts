@@ -1,4 +1,5 @@
 import { persisted } from "@/lib/api/adapters/persisted-state";
+import { isLineFinalized } from "@/lib/utils/rfq-lines";
 import type { CreateRFQInput, RFQ, RFQLine, RFQStatus, RFQVendorQuote, UpdateRFQInput } from "@/types/domain/rfq";
 import { mockRFQs } from "@/data/mock/rfqs";
 import { mockRFQLines } from "@/data/mock/rfq-lines";
@@ -84,7 +85,14 @@ export interface RFQAdapter {
   ): Promise<RFQVendorQuote>;
   removeVendorQuote(rfqId: string, lineId: string, vendorId: string, actor: RFQActor): Promise<void>;
   selectVendor(rfqId: string, lineId: string, vendorId: string | null, actor: RFQActor): Promise<RFQLine>;
-  finalize(rfqId: string, actor: RFQActor): Promise<RFQ>;
+  /**
+   * Locks lines in so they can become Purchase Orders. `lineIds` omitted =
+   * every line still open (each must have a selected vendor). `lineIds`
+   * given = only those lines — the rest stay open for quotes. The RFQ becomes
+   * `partially_finalized` until the last open line is finalized, then
+   * `finalized` (OPEN_QUESTIONS #104).
+   */
+  finalize(rfqId: string, actor: RFQActor, lineIds?: string[]): Promise<RFQ>;
   /**
    * Mock-only convenience: a synchronous, in-memory object URL for a
    * vendor's offer/quotation attached during this session (via the
@@ -256,10 +264,8 @@ class MockRFQAdapter implements RFQAdapter {
   ): Promise<RFQVendorQuote> {
     await delay(350);
     const rfq = this.mustFind(rfqId);
-    if (rfq.status !== "draft") {
-      throw new Error("Vendor quotes can only be entered while the quote comparison is still open.");
-    }
     const line = this.mustFindLine(rfqId, lineId);
+    this.assertLineOpen(rfq, line, "Vendor quotes can only be entered while this item is still open.");
     const lineQuotes = this.quotes.filter((q) => q.rfqLineId === line.id);
     const existing = lineQuotes.find((q) => q.vendorId === vendorId);
     const distinctVendorCount = new Set(lineQuotes.map((q) => q.vendorId)).size;
@@ -300,10 +306,8 @@ class MockRFQAdapter implements RFQAdapter {
   async removeVendorQuote(rfqId: string, lineId: string, vendorId: string, _actor: RFQActor): Promise<void> {
     await delay(300);
     const rfq = this.mustFind(rfqId);
-    if (rfq.status !== "draft") {
-      throw new Error("Vendor quotes can only be changed while the quote comparison is still open.");
-    }
     const line = this.mustFindLine(rfqId, lineId);
+    this.assertLineOpen(rfq, line, "Vendor quotes can only be changed while this item is still open.");
     this.quotes = this.quotes.filter((q) => !(q.rfqLineId === line.id && q.vendorId === vendorId));
     if (line.selectedVendorId === vendorId) {
       this.lines = this.lines.map((l) => (l.id === line.id ? { ...l, selectedVendorId: null } : l));
@@ -313,10 +317,8 @@ class MockRFQAdapter implements RFQAdapter {
   async selectVendor(rfqId: string, lineId: string, vendorId: string | null, _actor: RFQActor): Promise<RFQLine> {
     await delay(300);
     const rfq = this.mustFind(rfqId);
-    if (rfq.status !== "draft") {
-      throw new Error("Vendor selection can only change while the quote comparison is still open.");
-    }
     const line = this.mustFindLine(rfqId, lineId);
+    this.assertLineOpen(rfq, line, "Vendor selection can only change while this item is still open.");
     if (vendorId !== null && !this.quotes.some((q) => q.rfqLineId === line.id && q.vendorId === vendorId)) {
       throw new Error("Select a vendor that has quoted this line.");
     }
@@ -325,22 +327,36 @@ class MockRFQAdapter implements RFQAdapter {
     return updated;
   }
 
-  async finalize(rfqId: string, _actor: RFQActor): Promise<RFQ> {
+  async finalize(rfqId: string, _actor: RFQActor, lineIds?: string[]): Promise<RFQ> {
     await delay(450);
     const rfq = this.mustFind(rfqId);
-    if (rfq.status !== "draft") {
+    if (rfq.status === "finalized") {
       throw new Error("This Quote Comparison has already been finalized.");
     }
-    const lines = this.lines.filter((l) => l.rfqId === rfqId);
-    if (lines.length === 0) {
+    const allLines = this.lines.filter((l) => l.rfqId === rfqId);
+    if (allLines.length === 0) {
       throw new Error("This Quote Comparison has no comparison lines to finalize.");
     }
-    if (lines.some((l) => !l.selectedVendorId)) {
-      throw new Error("Select a vendor for every line before finalizing.");
+    const openLines = allLines.filter((l) => !isLineFinalized(rfq, l));
+    const targets = lineIds ? openLines.filter((l) => lineIds.includes(l.id)) : openLines;
+    if (lineIds && (lineIds.length === 0 || targets.length !== new Set(lineIds).size)) {
+      throw new Error("Choose at least one open item to finalize.");
     }
-    const updated: RFQ = { ...rfq, status: "finalized", finalizedAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+    if (targets.some((l) => !l.selectedVendorId)) {
+      throw new Error(lineIds ? "Select a vendor for every item you are finalizing." : "Select a vendor for every line before finalizing.");
+    }
+    const now = new Date().toISOString();
+    const targetIds = new Set(targets.map((l) => l.id));
+    this.lines = this.lines.map((l) => (targetIds.has(l.id) ? { ...l, finalizedAt: now } : l));
+    const allDone = openLines.every((l) => targetIds.has(l.id));
+    const updated: RFQ = { ...rfq, status: allDone ? "finalized" : "partially_finalized", finalizedAt: now, updatedAt: now };
     this.replace(updated);
     return updated;
+  }
+
+  /** Items already finalized are locked — their quotes and vendor choice no longer change. */
+  private assertLineOpen(rfq: RFQ, line: RFQLine, message: string) {
+    if (isLineFinalized(rfq, line)) throw new Error(message);
   }
 
   getQuotePreviewUrl(quoteId: string): string | null {

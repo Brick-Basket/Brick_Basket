@@ -1,5 +1,22 @@
 # Changelog
 
+## Quote Comparison: finalize items one at a time (30 Dec 2026)
+
+Reported with screenshots: a Quote Comparison with 3 items could not be finalized until every item had a quote, so a single item could not move on to a Purchase Order by itself.
+
+| Before | Now |
+|---|---|
+| "Finalize Quote" stayed disabled until every item had a selected vendor. | Each item with a selected vendor shows a tick box in a new "Finalize" column (ticked by default). The button reads "Finalize N Items" (or "Finalize Quote" when it covers every open item) and a confirmation says how many items lock and how many stay open. |
+| Nothing could be ordered until the whole comparison was final. | A finalized item gets a "Finalized" badge and can go to a Purchase Order straight away. The Purchase Orders section lists vendors with finalized items; a vendor who wins more items later gets another PO for just those items ("Create PO for N more items"). |
+| Quotes were all locked together. | A finalized item is locked. The other items still accept quotes and vendor choices. |
+| Two statuses. | A new "Partly Finalized" status sits between "In Comparison" and "Finalized". It turns "Finalized" when the last open item is finalized. |
+
+Decisions: the tax rate is fixed from the first finalization (a PO copies it); finalizing cannot be undone, as before. Existing finalized comparisons behave as before. See OPEN_QUESTIONS #104.
+
+Files: `rfq.ts` (status, `RFQLine.finalizedAt`), `src/lib/utils/rfq-lines.ts` (new), `rfq-adapter.ts` (`finalize(rfqId, actor, lineIds?)`, per-item locks), `purchase-orders-adapter.ts` (PO from finalized, unclaimed items; `listClaimedRfqLineIds`), `use-rfq.ts`, `use-purchase-orders.ts`, `rfq-comparison-table.tsx`, `rfq-detail.tsx`, `rfq-status-config.ts`, `po-create-form.tsx`, the New Purchase Order page text. Also the PO form now loads up to 200 vendors, so the vendor name no longer shows as "Unknown vendor".
+
+Checks: `tsc --noEmit` clean; new adapter test covers the whole flow (finalize one item, locks, PO for it, last item, second PO). In the running app: ticked item shows "Finalize 1 Item", the dialog shows the counts, the badge becomes "Partly Finalized", the item row shows "Finalized", and "Create PO" opens a PO form with the one item.
+
 ## Admin sidebar: new page opens at the top, sidebar stays in view (30 Dec 2026)
 
 Reported with two screenshots: choosing a link far down the sidebar (Stock Statement) landed on a blank screen, and the page content only appeared after scrolling back up.
