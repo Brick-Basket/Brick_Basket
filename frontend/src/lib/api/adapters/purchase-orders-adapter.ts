@@ -165,21 +165,21 @@ class MockPurchaseOrdersAdapter implements PurchaseOrdersAdapter {
   async create(input: CreatePurchaseOrderInput, actor: PurchaseOrderActor): Promise<PurchaseOrder> {
     await delay(500);
     const rfq = await rfqAdapter.get(input.rfqId);
-    if (!rfq) throw new Error("RFQ not found.");
+    if (!rfq) throw new Error("Quote Comparison not found.");
     if (rfq.status !== "finalized") {
-      throw new Error("A Purchase Order can only be created from a finalized RFQ.");
+      throw new Error("A Purchase Order can only be created from a finalized quote comparison.");
     }
 
     const rfqLines = await rfqAdapter.listLines(input.rfqId);
     const vendorLines = rfqLines.filter((l) => l.selectedVendorId === input.vendorId);
     if (vendorLines.length === 0) {
-      throw new Error("This vendor has no selected lines on this RFQ.");
+      throw new Error("This vendor has no selected lines on this quote comparison.");
     }
 
     const existingPOIdsForRFQ = new Set(this.purchaseOrders.filter((p) => p.rfqId === input.rfqId).map((p) => p.id));
     const claimedLineIds = new Set(this.lineItems.filter((li) => existingPOIdsForRFQ.has(li.purchaseOrderId)).map((li) => li.rfqLineId));
     if (vendorLines.some((l) => claimedLineIds.has(l.id))) {
-      throw new Error("One or more of this vendor's lines on this RFQ already belong to another Purchase Order.");
+      throw new Error("One or more of this vendor's lines on this quote comparison already belong to another Purchase Order.");
     }
 
     const quotes = await rfqAdapter.listVendorQuotes(input.rfqId);
@@ -221,7 +221,7 @@ class MockPurchaseOrdersAdapter implements PurchaseOrdersAdapter {
     });
     this.lineItems = [...this.lineItems, ...newLineItems];
 
-    this.pushAudit(purchaseOrder.id, "created", "Purchase Order created from finalized RFQ.", actor);
+    this.pushAudit(purchaseOrder.id, "created", "Purchase Order created from finalized quote comparison.", actor);
     return purchaseOrder;
   }
 

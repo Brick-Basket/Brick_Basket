@@ -24,7 +24,7 @@ export function RFQTable({
   const columns: DataTableColumn<RFQ>[] = [
     {
       key: "rfqNumber",
-      header: "RFQ #",
+      header: "Quote #",
       sortKey: "rfqNumber",
       render: (r) => <span className="font-medium text-ink">{r.rfqNumber}</span>,
     },

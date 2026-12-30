@@ -40,7 +40,7 @@ export function StoreRequisitionFilters({
         className="w-full sm:w-44"
         aria-label="Filter by status"
       >
-        <option value="">All statuses</option>
+        <option value="">All status</option>
         {STORE_REQUISITION_STATUS_ORDER.map((s) => (
           <option key={s} value={s}>
             {STORE_REQUISITION_STATUS_CONFIG[s].label}

@@ -85,7 +85,7 @@ const STAFF_ENTITIES: GlobalSearchEntityConfig[] = [
     permission: "rfq:read",
     async search(query) {
       const { items } = await rfqAdapter.list({ search: query, pageSize: RESULT_LIMIT });
-      return items.map((rfq) => ({ id: rfq.id, entityLabel: "RFQ", title: rfq.rfqNumber, href: `${ADMIN_ROUTES.rfqs}/${rfq.id}` }));
+      return items.map((rfq) => ({ id: rfq.id, entityLabel: "Quote Comparison", title: rfq.rfqNumber, href: `${ADMIN_ROUTES.rfqs}/${rfq.id}` }));
     },
   },
   {

@@ -95,7 +95,7 @@ export const ADMIN_NAV: NavGroup[] = [
       { label: "Vendor Management", href: ADMIN_ROUTES.vendors, icon: Truck, permission: "vendors:read" },
       { label: "Accepted Cost Estimate", href: ADMIN_ROUTES.ace, icon: ClipboardList, permission: "ace:read" },
       { label: "Supply/Service Requirement", href: ADMIN_ROUTES.requisitions, icon: FileSearch, permission: "requisitions:read" },
-      { label: "RFQs", href: ADMIN_ROUTES.rfqs, icon: FileSearch, permission: "rfq:read" },
+      { label: "Quote Comparison", href: ADMIN_ROUTES.rfqs, icon: FileSearch, permission: "rfq:read" },
       { label: "Purchase Orders", href: ADMIN_ROUTES.purchaseOrders, icon: ShoppingCart, permission: "po:read" },
     ],
   },

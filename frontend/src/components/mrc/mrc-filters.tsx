@@ -44,7 +44,7 @@ export function MRCFilters({
         className="w-full sm:w-48"
         aria-label="Filter by status"
       >
-        <option value="">All statuses</option>
+        <option value="">All status</option>
         {STATUS_ORDER.map((s) => (
           <option key={s} value={s}>
             {MRC_STATUS_CONFIG[s].label}

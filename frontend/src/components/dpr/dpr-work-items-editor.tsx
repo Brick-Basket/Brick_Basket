@@ -161,7 +161,8 @@ function WorkItemRow({
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <Label htmlFor={`dpr-wi-category-${index}`}>Category</Label>
-          <Select id={`dpr-wi-category-${index}`} className="mt-1.5" value={category} onChange={(e) => setCategory(e.target.value as DPRWorkCategory)}>
+          <Select id={`dpr-wi-category-${index}`} className="mt-1.5" value={category} onChange={(e) => setCategory(e.target.value as DPRWorkCategory | "all")}>
+            <option value="all">All</option>
             {Object.entries(DPR_WORK_CATEGORY_CONFIG).map(([value, cfg]) => (
               <option key={value} value={value}>
                 {cfg.label}
@@ -182,6 +183,7 @@ function WorkItemRow({
             <option value="">Select a work item…</option>
             {options.map((o) => (
               <option key={o.id} value={o.id}>
+                {category === "all" ? `${DPR_WORK_CATEGORY_CONFIG[o.category].label} — ` : ""}
                 {o.slNo}. {o.description}
                 {o.uom ? ` — ${o.uom}` : ""}
               </option>
@@ -297,5 +299,5 @@ function WorkItemRow({
 /** Local-only UI state (which category the picker is currently filtered to) — derives its initial value from an already-selected work item, if any (e.g. when editing an existing DPR). */
 function useCategoryState(workItemMasterId: string | undefined) {
   const initial = (workItemMasterId && getDPRWorkItem(workItemMasterId)?.category) || "civil";
-  return useState<DPRWorkCategory>(initial);
+  return useState<DPRWorkCategory | "all">(initial);
 }

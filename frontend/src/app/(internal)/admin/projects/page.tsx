@@ -100,7 +100,7 @@ function AdminProjectsContent() {
             <ExportExcelButton filename="projects" sheetName="Projects" fetchRecords={async () => filtered as object[]} />
           </div>
           <Select className="w-full max-w-[200px]" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as ProjectStatus | "")}>
-            <option value="">All statuses</option>
+            <option value="">All status</option>
             {PROJECT_STATUS_ORDER.map((s) => (
               <option key={s} value={s}>
                 {PROJECT_STATUS_CONFIG[s].label}

@@ -677,7 +677,8 @@ The owner's "PO/vendor code/invoice details/invoice amount/invoice copy/payment 
 | `projectId` | `string` | yes | denormalized from the PO at creation |
 | `invoiceNumber` | `string` | yes | |
 | `invoiceDate` | ISO date `string` | yes | |
-| `invoiceAmount` | `number` | yes | rupees |
+| `invoiceAmount` | `number` | yes | rupees, **before tax** (the taxable value) |
+| `taxPercent` | `number` | no | GST % on this invoice; defaults to the Purchase Order's `taxPercent` at creation, editable. Rows saved without one take the PO's rate when read. The amount actually billed and paid is `invoiceAmount + invoiceAmount × taxPercent / 100` (`getInvoiceTotal`, `payment-math.ts`) |
 | `invoiceCopyFileName` / `invoiceCopyFileSizeBytes` | `string` / `number` | no | metadata only, no real file bytes — a scaled-down version of `Document`'s file metadata treatment (Part 6); see `docs/OPEN_QUESTIONS.md` #37 |
 | `notes` | `string` | no | |
 | `createdAt` / `updatedAt` | ISO `string` | yes | |

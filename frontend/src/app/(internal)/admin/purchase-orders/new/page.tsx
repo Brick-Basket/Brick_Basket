@@ -22,7 +22,7 @@ export default function NewPurchaseOrderPage() {
       <div className="mx-auto flex max-w-2xl flex-col gap-6 p-6 md:p-8">
         <div>
           <h1 className="font-heading text-2xl font-semibold text-ink">New Purchase Order</h1>
-          <p className="text-sm text-ink-muted">Generate a PO for one vendor&rsquo;s selected lines on a finalized RFQ, with terms &amp; conditions.</p>
+          <p className="text-sm text-ink-muted">Generate a PO for one vendor&rsquo;s selected lines on a finalized quote comparison, with terms &amp; conditions.</p>
         </div>
         <Suspense
           fallback={

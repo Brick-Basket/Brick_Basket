@@ -18,14 +18,14 @@ export default function AdminRFQDetailPage() {
       permission="rfq:read"
       fallback={
         <div className="p-6 md:p-8">
-          <ErrorState variant="forbidden" title="You don't have access to RFQ Management" />
+          <ErrorState variant="forbidden" title="You don't have access to Quote Comparison" />
         </div>
       }
     >
       <div className="mx-auto flex max-w-4xl flex-col gap-6 p-6 md:p-8">
         <Button variant="ghost" size="sm" className="w-fit" onClick={() => router.push(ADMIN_ROUTES.rfqs)}>
           <ArrowLeft className="h-4 w-4" aria-hidden />
-          Back to RFQs
+          Back to Quote Comparisons
         </Button>
         <RFQDetail
           rfqId={rfqId}

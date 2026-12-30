@@ -11,8 +11,8 @@ import { cn } from "@/lib/utils/cn";
 // facts here (years, project counts) mirror the numbers already confirmed
 // on the Home page; nothing new is introduced.
 const STATS = [
-  { icon: Users, value: "500+", label: "Happy Customers" },
-  { icon: Building2, value: "250+", label: "Projects Completed" },
+  { icon: Users, value: "100+", label: "Happy Customers" },
+  { icon: Building2, value: "100+", label: "Projects Completed" },
   { icon: Clock, value: "15+", label: "Years Industry Experience" },
   { icon: ClipboardCheck, value: "100%", label: "Quality Assurance" },
 ];

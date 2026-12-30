@@ -39,8 +39,21 @@ export interface Invoice {
   projectId: string;
   invoiceNumber: string;
   invoiceDate: string;
-  /** Rupees — "invoice amount." */
+  /**
+   * Rupees — "invoice amount", i.e. the value of the goods/services BEFORE
+   * tax (the taxable value). The amount the vendor actually bills and is
+   * paid is `invoiceAmount` plus tax — see `getInvoiceTotal`
+   * (`payment-math.ts`). Cost-to-Complete, GSTR and the dashboard pies keep
+   * reading this pre-tax figure (GST is not a project cost / is reported
+   * separately); payment status and the Invoices list use the total.
+   */
   invoiceAmount: number;
+  /**
+   * GST/tax rate (%) charged on this invoice. Defaults to the source
+   * Purchase Order's `taxPercent` at creation, editable. `undefined`
+   * (legacy rows) is treated as 0%.
+   */
+  taxPercent?: number;
   invoiceCopyFileName?: string;
   invoiceCopyFileSizeBytes?: number;
   notes?: string;
@@ -53,6 +66,8 @@ export type CreateInvoiceInput = {
   invoiceNumber: string;
   invoiceDate: string;
   invoiceAmount: number;
+  /** Optional — defaults to the Purchase Order's `taxPercent`. */
+  taxPercent?: number;
   invoiceCopyFileName?: string;
   invoiceCopyFileSizeBytes?: number;
   notes?: string;

@@ -67,7 +67,7 @@ export function RFQComparisonTable({
           <tr>
             <th className="px-4 py-3 font-medium text-ink-muted">Material</th>
             <th className="whitespace-nowrap px-4 py-3 font-medium text-ink-muted">UOM</th>
-            <th className="whitespace-nowrap px-4 py-3 text-right font-medium text-ink-muted" title="Quantity being requested in this RFQ">RFQ Qty</th>
+            <th className="whitespace-nowrap px-4 py-3 text-right font-medium text-ink-muted" title="Quantity being requested in this quote comparison">Quote Qty</th>
             <th className="whitespace-nowrap px-4 py-3 text-right font-medium text-ink-muted" title="Total planned quantity for this item on the project (Accepted Cost Estimate)">Scope Qty</th>
             <th className="whitespace-nowrap px-4 py-3 text-right font-medium text-ink-muted" title="Scope quantity minus what is already on purchase orders">Balance for Ordering</th>
             <th className="whitespace-nowrap px-4 py-3 text-right font-medium text-ink-muted">ACE Rate</th>

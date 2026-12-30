@@ -1,6 +1,8 @@
 "use client";
 
 import { useForm } from "react-hook-form";
+import { PhoneInput } from "@/components/ui/phone-input";
+import { isValidIndianPhone } from "@/lib/utils/phone";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { CheckCircle2, Loader2, AlertTriangle } from "lucide-react";
@@ -22,7 +24,7 @@ import { localize, CONTACT_SUBJECT_HI } from "@/lib/i18n/translations";
 const contactSchema = z.object({
   name: z.string().min(2, "Enter your full name"),
   email: z.string().email("Enter a valid email address"),
-  phone: z.string().min(8, "Enter a valid phone number"),
+  phone: z.string().refine(isValidIndianPhone, "Enter a valid 10-digit mobile number"),
   subject: z.string().min(3, "Let us know what this is about"),
   // FRONTEND IMPLEMENTATION DECISION (this pass): message is optional —
   // no minimum length, and left blank is a valid submission. `CreateLeadInput`
@@ -81,7 +83,7 @@ export function ContactForm() {
 
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField label={t("contact.form.yourPhone")} htmlFor="phone" required error={errors.phone?.message}>
-          <Input id="phone" type="tel" invalid={!!errors.phone} {...register("phone")} />
+          <PhoneInput id="phone" invalid={!!errors.phone} {...register("phone")} />
         </FormField>
         <FormField label={t("contact.form.subject")} htmlFor="subject" required error={errors.subject?.message}>
           <Select id="subject" invalid={!!errors.subject} defaultValue="" {...register("subject")}>

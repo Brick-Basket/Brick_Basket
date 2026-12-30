@@ -10,7 +10,7 @@ describe("mrcAdapter — issue / customer response workflow", () => {
   it("issues a manually-entered MRC for customer acceptance, and records the customer's acceptance", async () => {
     const mrc = await mrcAdapter.create(
       {
-        customerId: "cust_arjun_kapoor",
+        customerId: "u_customer",
         projectId: "proj_luxury_villa",
         lines: [{ source: "manual", description: "Site-supplied sand", uom: "cum", quantity: 20, make: "Local" }],
       },
@@ -30,7 +30,7 @@ describe("mrcAdapter — issue / customer response workflow", () => {
   it("records a customer decline with a reason, and can be withdrawn back to draft from 'issued'", async () => {
     const mrc = await mrcAdapter.create(
       {
-        customerId: "cust_arjun_kapoor",
+        customerId: "u_customer",
         projectId: "proj_luxury_villa",
         lines: [{ source: "manual", description: "Site-supplied aggregate", uom: "cum", quantity: 15, make: "Local" }],
       },
@@ -46,7 +46,7 @@ describe("mrcAdapter — issue / customer response workflow", () => {
     // a response).
     const mrc2 = await mrcAdapter.create(
       {
-        customerId: "cust_arjun_kapoor",
+        customerId: "u_customer",
         projectId: "proj_luxury_villa",
         lines: [{ source: "manual", description: "Site-supplied bricks", uom: "nos", quantity: 500, make: "Local" }],
       },

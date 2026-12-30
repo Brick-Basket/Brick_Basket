@@ -29,7 +29,7 @@ export function useRFQs(params: RFQListParams) {
       .catch((e) => {
         if (cancelled) return;
         setStatus("error");
-        setError(e instanceof Error ? e.message : "Could not load RFQs. Please try again.");
+        setError(e instanceof Error ? e.message : "Could not load Quote Comparisons. Please try again.");
       });
     return () => {
       cancelled = true;
@@ -72,7 +72,7 @@ export function useRFQ(id: string | null) {
       .catch((e) => {
         if (cancelled) return;
         setStatus("error");
-        setError(e instanceof Error ? e.message : "Could not load this RFQ. Please try again.");
+        setError(e instanceof Error ? e.message : "Could not load this quote comparison. Please try again.");
       });
     return () => {
       cancelled = true;

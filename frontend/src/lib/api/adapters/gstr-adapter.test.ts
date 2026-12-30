@@ -27,11 +27,12 @@ describe("gstrAdapter — service purchases from vendor invoices", () => {
     const po = await invoicedPo("vendor_3", ref, 80_000); // vendor_3 is a Service vendor
     const { items } = await gstrAdapter.list({ type: "purchase", search: ref });
     expect(items).toHaveLength(1);
-    expect(items[0].source).toBe("invoice");
-    expect(items[0].period).toBe("2026-09");
-    expect(items[0].taxableValue).toBe(80_000);
-    expect(items[0].taxAmount).toBe(Math.round(80_000 * po.taxPercent) / 100);
-    expect(items[0].grnId).toBeUndefined();
+    const row = items[0]!;
+    expect(row.source).toBe("invoice");
+    expect(row.period).toBe("2026-09");
+    expect(row.taxableValue).toBe(80_000);
+    expect(row.taxAmount).toBe(Math.round(80_000 * po.taxPercent) / 100);
+    expect(row.grnId).toBeUndefined();
   });
 
   it("does NOT add a row for a Supply vendor's invoice with no GRN (goods not yet received)", async () => {

@@ -60,11 +60,11 @@ export function POCreateForm() {
   if (!rfqId || !vendorId) {
     return (
       <EmptyState
-        title="Choose a vendor group from a finalized RFQ"
-        description="A Purchase Order is created from one vendor's selected lines on a finalized RFQ — start from that RFQ's detail page and use its 'Create PO' link."
+        title="Choose a vendor group from a finalized quote comparison"
+        description="A Purchase Order is created from one vendor's selected lines on a finalized quote comparison — start from that quote comparison's detail page and use its 'Create PO' link."
         action={
           <Button variant="outline" onClick={() => router.push(ADMIN_ROUTES.rfqs)}>
-            View RFQs
+            View Quote Comparisons
           </Button>
         }
       />
@@ -76,11 +76,11 @@ export function POCreateForm() {
   }
 
   if (rfqStatus === "error" || !rfq) {
-    return <ErrorState title="Could not load that RFQ" />;
+    return <ErrorState title="Could not load that quote comparison" />;
   }
 
   if (rfq.status !== "finalized") {
-    return <ErrorState title="This RFQ isn't ready for a Purchase Order" description="Only a finalized RFQ can be used to create a Purchase Order." />;
+    return <ErrorState title="This Quote Comparison isn't ready for a Purchase Order" description="Only a finalized quote comparison can be used to create a Purchase Order." />;
   }
 
   const vendorLines = lines.filter((l) => l.selectedVendorId === vendorId);
@@ -89,11 +89,11 @@ export function POCreateForm() {
   if (vendorLines.length === 0 || alreadyHasPO) {
     return (
       <EmptyState
-        title={alreadyHasPO ? "This vendor already has a Purchase Order" : "This vendor has no selected lines on this RFQ"}
-        description="Go back to the RFQ to pick a different vendor group."
+        title={alreadyHasPO ? "This vendor already has a Purchase Order" : "This vendor has no selected lines on this quote comparison"}
+        description="Go back to the quote comparison to pick a different vendor group."
         action={
           <Button variant="outline" onClick={() => router.push(`${ADMIN_ROUTES.rfqs}/${rfqId}`)}>
-            Back to RFQ
+            Back to Quote Comparison
           </Button>
         }
       />

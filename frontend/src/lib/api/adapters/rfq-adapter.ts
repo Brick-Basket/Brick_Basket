@@ -171,10 +171,10 @@ class MockRFQAdapter implements RFQAdapter {
     const requisition = await requisitionsAdapter.get(input.requisitionId);
     if (!requisition) throw new Error("Requisition not found.");
     if (requisition.status !== "approved") {
-      throw new Error("Only an approved requisition can be sent to RFQ.");
+      throw new Error("Only an approved requisition can be sent to Quote Comparison.");
     }
     if (this.rfqs.some((r) => r.requisitionId === input.requisitionId)) {
-      throw new Error("This requisition already has an RFQ.");
+      throw new Error("This requisition already has a quote comparison.");
     }
 
     const now = new Date().toISOString();
@@ -223,7 +223,7 @@ class MockRFQAdapter implements RFQAdapter {
     await delay(300);
     const rfq = this.mustFind(id);
     if (rfq.status !== "draft") {
-      throw new Error("Only a draft RFQ (still in comparison) can be edited.");
+      throw new Error("Only a draft quote comparison (still open) can be edited.");
     }
     const updated: RFQ = {
       ...rfq,
@@ -257,7 +257,7 @@ class MockRFQAdapter implements RFQAdapter {
     await delay(350);
     const rfq = this.mustFind(rfqId);
     if (rfq.status !== "draft") {
-      throw new Error("Vendor quotes can only be entered while the RFQ is still in comparison.");
+      throw new Error("Vendor quotes can only be entered while the quote comparison is still open.");
     }
     const line = this.mustFindLine(rfqId, lineId);
     const lineQuotes = this.quotes.filter((q) => q.rfqLineId === line.id);
@@ -301,7 +301,7 @@ class MockRFQAdapter implements RFQAdapter {
     await delay(300);
     const rfq = this.mustFind(rfqId);
     if (rfq.status !== "draft") {
-      throw new Error("Vendor quotes can only be changed while the RFQ is still in comparison.");
+      throw new Error("Vendor quotes can only be changed while the quote comparison is still open.");
     }
     const line = this.mustFindLine(rfqId, lineId);
     this.quotes = this.quotes.filter((q) => !(q.rfqLineId === line.id && q.vendorId === vendorId));
@@ -314,7 +314,7 @@ class MockRFQAdapter implements RFQAdapter {
     await delay(300);
     const rfq = this.mustFind(rfqId);
     if (rfq.status !== "draft") {
-      throw new Error("Vendor selection can only change while the RFQ is still in comparison.");
+      throw new Error("Vendor selection can only change while the quote comparison is still open.");
     }
     const line = this.mustFindLine(rfqId, lineId);
     if (vendorId !== null && !this.quotes.some((q) => q.rfqLineId === line.id && q.vendorId === vendorId)) {
@@ -329,11 +329,11 @@ class MockRFQAdapter implements RFQAdapter {
     await delay(450);
     const rfq = this.mustFind(rfqId);
     if (rfq.status !== "draft") {
-      throw new Error("This RFQ has already been finalized.");
+      throw new Error("This Quote Comparison has already been finalized.");
     }
     const lines = this.lines.filter((l) => l.rfqId === rfqId);
     if (lines.length === 0) {
-      throw new Error("This RFQ has no comparison lines to finalize.");
+      throw new Error("This Quote Comparison has no comparison lines to finalize.");
     }
     if (lines.some((l) => !l.selectedVendorId)) {
       throw new Error("Select a vendor for every line before finalizing.");
@@ -349,13 +349,13 @@ class MockRFQAdapter implements RFQAdapter {
 
   private mustFind(id: string): RFQ {
     const rfq = this.rfqs.find((r) => r.id === id);
-    if (!rfq) throw new Error("RFQ not found.");
+    if (!rfq) throw new Error("Quote Comparison not found.");
     return rfq;
   }
 
   private mustFindLine(rfqId: string, lineId: string): RFQLine {
     const line = this.lines.find((l) => l.id === lineId && l.rfqId === rfqId);
-    if (!line) throw new Error("RFQ line not found.");
+    if (!line) throw new Error("Quote Comparison line not found.");
     return line;
   }
 

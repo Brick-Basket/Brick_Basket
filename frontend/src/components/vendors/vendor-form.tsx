@@ -1,6 +1,8 @@
 "use client";
 
 import { useForm } from "react-hook-form";
+import { PhoneInput } from "@/components/ui/phone-input";
+import { isValidIndianPhone } from "@/lib/utils/phone";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { AlertTriangle, Loader2 } from "lucide-react";
@@ -31,7 +33,7 @@ const vendorFormSchema = z
     contactPerson: z.string().min(1, "Contact person is required"),
     contactPersonDesignation: z.string().min(1, "Designation is required"),
     email: z.string().email("Enter a valid email address"),
-    contactNumber: z.string().min(1, "Contact number is required"),
+    contactNumber: z.string().min(1, "Contact number is required").refine(isValidIndianPhone, "Enter a valid 10-digit mobile number"),
     nature: z.enum(["supply", "service", "service_and_supply"]),
     codeSeriesCategory: z.enum([
       "service_and_supply",
@@ -208,7 +210,7 @@ export function VendorForm({
           <Input id="vendor-email" type="email" invalid={!!errors.email} {...register("email")} />
         </FormField>
         <FormField label="Contact Number" htmlFor="vendor-contact-number" required error={errors.contactNumber?.message}>
-          <Input id="vendor-contact-number" invalid={!!errors.contactNumber} {...register("contactNumber")} />
+          <PhoneInput id="vendor-contact-number" invalid={!!errors.contactNumber} {...register("contactNumber")} />
         </FormField>
       </div>
 

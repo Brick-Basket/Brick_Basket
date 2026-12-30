@@ -66,8 +66,8 @@ export function RFQCreateForm() {
   if (availableRequisitions.length === 0 && !initialRequisitionId) {
     return (
       <EmptyState
-        title="No approved requisitions are ready for RFQ"
-        description="An RFQ can only be created from a requisition that's been approved and doesn't already have one — see Purchase / Material Requisition."
+        title="No approved requisitions are ready for Quote Comparison"
+        description="A quote comparison can only be created from a requisition that's been approved and doesn't already have one — see Purchase / Material Requisition."
         action={
           <Button variant="outline" onClick={() => router.push(ADMIN_ROUTES.requisitions)}>
             View Requisitions
@@ -109,7 +109,7 @@ export function RFQCreateForm() {
         htmlFor="rfq-tax"
         required
         error={errors.taxPercent?.message}
-        hint="E.g. GST — applied to every line's computed total. Editable later while the RFQ is still in comparison."
+        hint="E.g. GST — applied to every line's computed total. Editable later while the quote comparison is still open."
       >
         <Input id="rfq-tax" type="number" step="any" invalid={!!errors.taxPercent} {...register("taxPercent")} />
       </FormField>
@@ -127,7 +127,7 @@ export function RFQCreateForm() {
         </Button>
         <Button type="submit" disabled={submitting}>
           {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-          Create RFQ
+          Create Quote Comparison
         </Button>
       </div>
     </form>

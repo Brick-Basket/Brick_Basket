@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
+import { PhoneInput } from "@/components/ui/phone-input";
+import { isValidIndianPhone } from "@/lib/utils/phone";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { AlertTriangle, Loader2 } from "lucide-react";
@@ -26,7 +28,7 @@ function today() {
 const leadFormSchema = z.object({
   name: z.string().min(2, "Enter the lead's full name"),
   email: z.string().email("Enter a valid email address"),
-  phone: z.string().min(8, "Enter a valid phone number"),
+  phone: z.string().refine(isValidIndianPhone, "Enter a valid 10-digit mobile number"),
   source: z.enum(["website", "social_media", "call_whatsapp", "personal_reference"]),
   city: z.string().min(2, "Add a city"),
   receivedDate: z.string().min(1, "Add the date of receipt"),
@@ -153,7 +155,7 @@ export function LeadForm({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Phone" htmlFor="lead-phone" required error={errors.phone?.message}>
-          <Input id="lead-phone" type="tel" invalid={!!errors.phone} {...register("phone")} />
+          <PhoneInput id="lead-phone" invalid={!!errors.phone} {...register("phone")} />
         </FormField>
         <FormField label="Source" htmlFor="lead-source" required error={errors.source?.message}>
           <Select id="lead-source" disabled={mode === "edit"} {...register("source")}>

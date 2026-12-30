@@ -22,6 +22,17 @@ export function getTotalPaidForInvoice(payments: Payment[], invoiceId: string): 
     .reduce((sum, p) => sum + p.amount, 0);
 }
 
+/** Tax charged on an invoice: pre-tax `invoiceAmount` × `taxPercent` (0 when unset). */
+export function getInvoiceTaxAmount(invoice: { invoiceAmount: number; taxPercent?: number }): number {
+  return Math.round(invoice.invoiceAmount * (invoice.taxPercent ?? 0)) / 100;
+}
+
+/** Total payable on an invoice, INCLUDING tax. Payments settle this figure. */
+export function getInvoiceTotal(invoice: { invoiceAmount: number; taxPercent?: number }): number {
+  return invoice.invoiceAmount + getInvoiceTaxAmount(invoice);
+}
+
+/** `invoiceAmount` here is the amount to compare payments against — pass `getInvoiceTotal(invoice)`. */
 export function getInvoicePaymentStatus(invoiceAmount: number, totalPaid: number): InvoicePaymentStatus {
   if (totalPaid <= 0) return "unpaid";
   if (totalPaid >= invoiceAmount) return "paid";

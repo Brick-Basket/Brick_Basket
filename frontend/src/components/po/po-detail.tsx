@@ -183,7 +183,7 @@ export function PODetail({
               <>
                 {" · "}
                 <button type="button" className="text-brand-red underline-offset-2 hover:underline" onClick={() => onOpenRFQ(purchaseOrder.rfqId)}>
-                  View source RFQ
+                  View source Quote Comparison
                 </button>
               </>
             )}

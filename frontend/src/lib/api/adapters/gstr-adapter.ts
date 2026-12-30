@@ -145,7 +145,7 @@ class MockGSTRAdapter implements GSTRAdapter {
       const [vendor, po] = await Promise.all([vendorsAdapter.get(invoice.vendorId), purchaseOrdersAdapter.get(invoice.purchaseOrderId)]);
       if (!vendor || (vendor.nature !== "service" && vendor.nature !== "service_and_supply")) continue;
       if (invoice.invoiceAmount <= 0) continue;
-      const taxPercent = po?.taxPercent ?? 18;
+      const taxPercent = invoice.taxPercent ?? po?.taxPercent ?? 18;
       out.push({
         id: `gstr_auto_inv_${invoice.id}`,
         type: "purchase",
@@ -156,7 +156,7 @@ class MockGSTRAdapter implements GSTRAdapter {
         taxableValue: invoice.invoiceAmount,
         taxAmount: Math.round(invoice.invoiceAmount * taxPercent) / 100,
         invoiceReference: invoice.invoiceNumber,
-        notes: `Auto-generated from service invoice ${invoice.invoiceNumber} (GST ${taxPercent}% per PO; no GRN for services).`,
+        notes: `Auto-generated from service invoice ${invoice.invoiceNumber} (GST ${taxPercent}% per invoice/PO; no GRN for services).`,
         source: "invoice",
         createdAt: invoice.createdAt,
         updatedAt: invoice.updatedAt,

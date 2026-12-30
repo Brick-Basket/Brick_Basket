@@ -84,7 +84,7 @@ export function RFQDetail({
   }
 
   if (status === "error" || !rfq) {
-    return <ErrorState title="Could not load this RFQ" description={error ?? undefined} onRetry={refetch} />;
+    return <ErrorState title="Could not load this quote comparison" description={error ?? undefined} onRetry={refetch} />;
   }
 
   const actor = session ? { id: session.user.id, name: session.user.name } : null;
@@ -186,7 +186,7 @@ export function RFQDetail({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">{rfq.rfqNumber}</p>
-          <h2 className="font-heading text-xl font-semibold text-ink">{project?.name ?? "RFQ"}</h2>
+          <h2 className="font-heading text-xl font-semibold text-ink">{project?.name ?? "Quote Comparison"}</h2>
           <p className="text-sm text-ink-muted">
             Prepared by {rfq.preparedByName}
             {onOpenRequisition && (
@@ -282,7 +282,7 @@ export function RFQDetail({
               </p>
               {finalizeError && <p className="text-sm text-error">{finalizeError}</p>}
               <Button onClick={() => setConfirmFinalize(true)} disabled={!allLinesSelected || finalizeStatus === "loading"}>
-                Finalize RFQ
+                Finalize Quote
               </Button>
             </CardContent>
           </Card>
@@ -362,7 +362,7 @@ export function RFQDetail({
         open={confirmFinalize}
         onClose={() => setConfirmFinalize(false)}
         onConfirm={handleFinalize}
-        title="Finalize this RFQ?"
+        title="Finalize this quote?"
         description="Locks the comparison and its vendor selections — Purchase Orders (Part 10) picks up from here. Quotes and selections can no longer be changed afterward."
         confirmLabel="Finalize"
         loading={finalizeStatus === "loading"}

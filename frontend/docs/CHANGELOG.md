@@ -1,5 +1,23 @@
 # Changelog
 
+## Owner's round of corrections: stats, Essential rate, +91 phones, "All" category, naming, invoice tax total (30 Dec 2026)
+
+Seven corrections from the owner, all built and checked in the running app.
+
+| # | Request | What changed |
+|---|---|---|
+| 1 | Customers and projects completed should be 100 plus | Home stats bar and About stats: Happy Customers and Projects Completed now both read **100+** (were 500+ and 250+). Single source: `HOME_STATS` in `public-site.ts` and the `STATS` list in `about-section.tsx`. |
+| 2 | Essential rate to 1599 everywhere | Essential is now **₹1,599 /sqft** (was ₹1,399). The rate lives in one place (`CONSTRUCTION_PACKAGES`), so the package cards, comparison table, specs accordion, Cost Estimator maths and the IHB contract package picker all follow. |
+| 3 | +91 should come automatically in phone fields | New `PhoneInput` (`src/components/ui/phone-input.tsx`) and helpers (`src/lib/utils/phone.ts`). The field shows "+91 " as soon as you click it, groups digits as "+91 98765 43210", turns pasted forms (9876543210, 919876543210, +91-98765-43210, 09876543210) into that format, caps at 10 digits, and clears again if left empty. Used in the public Contact form, Cost Estimator lead capture, Lead form, Customer form (phone and alternate phone), Vendor form (contact number) and Staff form. Validation now asks for a complete 10-digit number (it was "at least 8 characters"). |
+| 4 | Wherever categories are, add an "All" option | **"All"** added as the first option of the shared category list used by Accepted Cost Estimate, Project Cost Accounting and Contract line items, and to the DPR work-item category picker (where it lists every work item, grouped by category). The list filters already had an "All categories" blank option, so they were left as they are rather than showing two. Category lists with a different meaning (document type, vendor code series, fixed-asset type) were not given an "All", because a single record cannot be of every type. |
+| 5 | "All statuses" should read "All status" | The remaining six filters (Projects, MRC, Purchase Orders, Requisitions, Quote Comparison, Store Requisitions) now say "All status". |
+| 6 | RFQs named "Quote Comparison"; Finalize RFQ named "Finalize Quote" | Sidebar, page titles, breadcrumb, buttons (New Quote Comparison, Create Quote Comparison, **Finalize Quote**), confirmation dialog ("Finalize this quote?"), table headers, search label, error and empty-state messages, Purchase Order and Requisition wording, and the Excel sheet name. Document numbers keep their "BB-RFQ-…" format, and routes, types and permission keys keep the RFQ name internally. |
+| 7 | Invoice total should include tax | An invoice now carries a tax rate (default from its Purchase Order, editable). The Invoices list shows **Amount (before tax), Tax with its rate, and Total (incl. tax)**; the invoice form shows the live tax and total; payment status and the payment picker compare against the total. Older saved invoices with no rate take it from their Purchase Order. |
+
+**Decisions worth knowing.** The invoice amount typed in stays the pre-tax value, so Cost to Complete, GSTR and the dashboard pies (which treat GST separately) are unchanged. The seeded cheque against invoice VINV-2026-058 was raised from ₹2,10,000 to ₹2,47,800 so it still settles that invoice in full; a browser that already stored the old demo data will show that invoice as "Partially Paid", which is correct for ₹2,10,000 against ₹2,47,800.
+
+Checks: `tsc --noEmit` clean; full suite 149 tests pass in 22 files (new: phone helpers, invoice tax in the adapter and in payment maths; two older MRC tests repaired, they were using a customer that no longer owns that project). Checked live as Admin: stats show 100+, Essential shows ₹1,599, phone field shows "+91 " then "+91 98765 43210" for typed or pasted input, the Customer form rejects an incomplete number, the sidebar and page title read "Quote Comparison", the Quote Comparison page has a "Finalize Quote" button and no remaining "RFQ" wording, the ACE category list starts with "All", and the Invoices tab shows the three amount columns.
+
 ## Finance & Accounting audit against the owner's spec: three fixes (30 Dec 2026)
 
 The Finance module (all seven tabs) was checked line by line against the owner's §8 text, by reading the code and exercising every page in the running app. All seven tabs exist and work. The audit found three places where the build did not match the spec or contradicted itself; those are fixed. The rest are listed below as still open.

@@ -1,6 +1,8 @@
 "use client";
 
 import { useForm } from "react-hook-form";
+import { PhoneInput } from "@/components/ui/phone-input";
+import { isValidIndianPhone } from "@/lib/utils/phone";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { AlertTriangle, Loader2 } from "lucide-react";
@@ -15,8 +17,8 @@ import type { Customer } from "@/types/domain/customer";
 const customerFormSchema = z.object({
   name: z.string().min(1, "Name is required"),
   email: z.string().email("Enter a valid email address"),
-  phone: z.string().min(1, "Phone number is required"),
-  alternatePhone: z.string().optional(),
+  phone: z.string().min(1, "Phone number is required").refine(isValidIndianPhone, "Enter a valid 10-digit mobile number"),
+  alternatePhone: z.string().optional().refine((v) => !v || isValidIndianPhone(v), "Enter a valid 10-digit mobile number"),
   address: z.string().optional(),
   notes: z.string().optional(),
 });
@@ -103,10 +105,10 @@ export function CustomerForm({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Phone" htmlFor="customer-phone" required error={errors.phone?.message}>
-          <Input id="customer-phone" invalid={!!errors.phone} {...register("phone")} />
+          <PhoneInput id="customer-phone" invalid={!!errors.phone} {...register("phone")} />
         </FormField>
-        <FormField label="Alternate Phone (optional)" htmlFor="customer-alt-phone">
-          <Input id="customer-alt-phone" {...register("alternatePhone")} />
+        <FormField label="Alternate Phone (optional)" htmlFor="customer-alt-phone" error={errors.alternatePhone?.message}>
+          <PhoneInput id="customer-alt-phone" invalid={!!errors.alternatePhone} {...register("alternatePhone")} />
         </FormField>
       </div>
 

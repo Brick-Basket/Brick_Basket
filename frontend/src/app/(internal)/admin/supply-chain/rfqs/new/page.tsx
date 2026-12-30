@@ -15,14 +15,14 @@ export default function NewRFQPage() {
       permission="rfq:compare"
       fallback={
         <div className="p-6 md:p-8">
-          <ErrorState variant="forbidden" title="You don't have access to create an RFQ" />
+          <ErrorState variant="forbidden" title="You don't have access to create a quote comparison" />
         </div>
       }
     >
       <div className="mx-auto flex max-w-2xl flex-col gap-6 p-6 md:p-8">
         <div>
-          <h1 className="font-heading text-2xl font-semibold text-ink">New RFQ</h1>
-          <p className="text-sm text-ink-muted">Create an RFQ from an approved requisition, then collect vendor quotes for comparison.</p>
+          <h1 className="font-heading text-2xl font-semibold text-ink">New Quote Comparison</h1>
+          <p className="text-sm text-ink-muted">Create a quote comparison from an approved requisition, then collect vendor quotes for comparison.</p>
         </div>
         <Suspense
           fallback={

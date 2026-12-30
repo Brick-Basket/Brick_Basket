@@ -76,7 +76,7 @@ function AdminPurchaseOrdersContent() {
       <div>
         <h1 className="font-heading text-2xl font-semibold text-ink">Purchase Orders</h1>
         <p className="text-sm text-ink-muted">
-          Created per vendor from a finalized RFQ, then carried through two-level approval, release and issuance. Start a new one from an RFQ detail page.
+          Created per vendor from a finalized quote comparison, then carried through two-level approval, release and issuance. Start a new one from a quote comparison detail page.
         </p>
       </div>
 
@@ -108,11 +108,11 @@ function AdminPurchaseOrdersContent() {
       {status === "success" && result && result.items.length === 0 && (
         <EmptyState
           title="No Purchase Orders match these filters"
-          description="Try clearing a filter, or create one from a finalized RFQ's vendor group."
+          description="Try clearing a filter, or create one from a finalized quote comparison's vendor group."
           action={
             <PermissionGuard permission="rfq:read">
               <Button variant="outline" onClick={() => router.push(ADMIN_ROUTES.rfqs)}>
-                View RFQs
+                View Quote Comparisons
               </Button>
             </PermissionGuard>
           }

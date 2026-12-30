@@ -1,6 +1,8 @@
 "use client";
 
 import { useForm } from "react-hook-form";
+import { PhoneInput } from "@/components/ui/phone-input";
+import { isValidIndianPhone } from "@/lib/utils/phone";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { AlertTriangle, Loader2 } from "lucide-react";
@@ -17,7 +19,7 @@ import type { StaffMember } from "@/types/domain/staff";
 const staffFormSchema = z.object({
   name: z.string().min(1, "Name is required"),
   email: z.string().min(1, "Email is required").email("Enter a valid email address"),
-  phone: z.string().optional(),
+  phone: z.string().optional().refine((v) => !v || isValidIndianPhone(v), "Enter a valid 10-digit mobile number"),
   roles: z.array(z.string()).min(1, "Select at least one role"),
 });
 
@@ -87,7 +89,7 @@ export function StaffForm({
           <Input id="staff-name" invalid={!!errors.name} {...register("name")} />
         </FormField>
         <FormField label="Phone (optional)" htmlFor="staff-phone" error={errors.phone?.message}>
-          <Input id="staff-phone" type="tel" {...register("phone")} />
+          <PhoneInput id="staff-phone" {...register("phone")} />
         </FormField>
       </div>
 

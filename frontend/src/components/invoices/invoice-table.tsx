@@ -2,7 +2,7 @@
 
 import { DataTable, type DataTableColumn } from "@/components/domain/data-table";
 import { Badge } from "@/components/ui/badge";
-import { getInvoicePaymentStatus, getTotalPaidForInvoice, type InvoicePaymentStatus } from "@/components/payments/payment-math";
+import { getInvoicePaymentStatus, getInvoiceTaxAmount, getInvoiceTotal, getTotalPaidForInvoice, type InvoicePaymentStatus } from "@/components/payments/payment-math";
 import { formatINR, formatDate } from "@/lib/utils/format";
 import { useVendors } from "@/hooks/use-vendors";
 import { useProjects } from "@/hooks/use-projects";
@@ -66,17 +66,35 @@ export function InvoiceTable({
     },
     {
       key: "invoiceAmount",
-      header: "Amount",
+      header: "Amount (before tax)",
       sortKey: "invoiceAmount",
       align: "right",
       render: (i) => formatINR(i.invoiceAmount),
+    },
+    {
+      key: "tax",
+      header: "Tax",
+      align: "right",
+      hideOnMobile: true,
+      render: (i) => (
+        <div>
+          <p>{formatINR(getInvoiceTaxAmount(i))}</p>
+          <p className="text-xs text-ink-muted">{i.taxPercent ?? 0}% GST</p>
+        </div>
+      ),
+    },
+    {
+      key: "invoiceTotal",
+      header: "Total (incl. tax)",
+      align: "right",
+      render: (i) => <span className="font-semibold text-ink">{formatINR(getInvoiceTotal(i))}</span>,
     },
     {
       key: "paymentStatus",
       header: "Payment Status",
       render: (i) => {
         const totalPaid = getTotalPaidForInvoice(payments, i.id);
-        const status = getInvoicePaymentStatus(i.invoiceAmount, totalPaid);
+        const status = getInvoicePaymentStatus(getInvoiceTotal(i), totalPaid);
         const { label, variant } = PAYMENT_STATUS_BADGE[status];
         return <Badge variant={variant}>{label}</Badge>;
       },

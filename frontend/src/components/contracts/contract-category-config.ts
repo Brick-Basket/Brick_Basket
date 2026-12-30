@@ -13,8 +13,15 @@ import type { ContractCategory } from "@/types/domain/contract";
  * owner-confirmed as the final contract line-item category list itself —
  * shared by Contracts, Accepted Cost Estimate, Cost Accounting, and
  * Cost-to-Complete, so a change here ripples to all four consistently.
+ *
+ * `all` ("All") was added on the owner's request ("wherever categories are
+ * there add 1 option ... \"All\" along with existing options") — a line tagged
+ * All applies across every trade (e.g. a lump-sum rate or a project-wide
+ * budget). It leads the dropdowns; the list FILTERS already have an "All
+ * categories" blank option, so they skip this value rather than show two.
  */
 export const CONTRACT_CATEGORY_CONFIG: Record<ContractCategory, { label: string }> = {
+  all: { label: "All" },
   civil: { label: "Civil" },
   electrical: { label: "Electrical" },
   plumbing_sanitary: { label: "Plumbing & Sanitary" },
@@ -35,6 +42,7 @@ export const CONTRACT_CATEGORY_CONFIG: Record<ContractCategory, { label: string 
 };
 
 export const CONTRACT_CATEGORY_ORDER: ContractCategory[] = [
+  "all",
   "civil",
   "electrical",
   "plumbing_sanitary",

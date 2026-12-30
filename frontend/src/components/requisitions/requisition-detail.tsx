@@ -130,12 +130,12 @@ export function RequisitionDetail({ requisitionId, onEdit }: { requisitionId: st
           <div className="flex flex-wrap gap-2">
             {rfqLookup && rfqLookup.items.length > 0 ? (
               <Button variant="outline" onClick={() => router.push(`${ADMIN_ROUTES.rfqs}/${rfqLookup.items[0]!.id}`)}>
-                View RFQ
+                View Quote Comparison
               </Button>
             ) : (
               <PermissionGuard permission="rfq:compare">
                 <Button variant="outline" onClick={() => router.push(`${ADMIN_ROUTES.rfqs}/new?requisitionId=${requisitionId}`)}>
-                  Create RFQ
+                  Create Quote Comparison
                 </Button>
               </PermissionGuard>
             )}
@@ -243,7 +243,7 @@ export function RequisitionDetail({ requisitionId, onEdit }: { requisitionId: st
         onClose={() => setConfirmApprove(false)}
         onConfirm={handleApprove}
         title="Approve this requisition?"
-        description="This marks the requisition ready to move forward (RFQ Management, Part 9, picks up from here)."
+        description="This marks the requisition ready to move forward (Quote Comparison, Part 9, picks up from here)."
         confirmLabel="Approve"
         loading={decideStatus === "loading"}
         error={decideError}

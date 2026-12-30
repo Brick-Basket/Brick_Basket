@@ -111,6 +111,16 @@ export function getDPRWorkItem(id: string): DPRWorkItemMaster | undefined {
   return DPR_WORK_ITEMS.find((i) => i.id === id);
 }
 
-export function dprWorkItemsByCategory(category: DPRWorkCategory): DPRWorkItemMaster[] {
+/**
+ * Work items for the DPR picker. `"all"` (the owner's "All" category option)
+ * returns every item, grouped in category order — it is a picker convenience
+ * only, never stored (a work item always belongs to one real category).
+ */
+export function dprWorkItemsByCategory(category: DPRWorkCategory | "all"): DPRWorkItemMaster[] {
+  if (category === "all") {
+    return [...DPR_WORK_ITEMS].sort(
+      (a, b) => DPR_WORK_CATEGORY_CONFIG[a.category].order - DPR_WORK_CATEGORY_CONFIG[b.category].order || a.slNo - b.slNo,
+    );
+  }
   return DPR_WORK_ITEMS.filter((i) => i.category === category).sort((a, b) => a.slNo - b.slNo);
 }
