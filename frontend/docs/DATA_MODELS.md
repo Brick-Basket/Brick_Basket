@@ -756,7 +756,9 @@ Transcribes the owner's §8C "prepare fields for" list directly — a flat, per-
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `id` | `string` | yes | |
-| `paymentId` | `string` | no | optional cross-link → `Payment.id` — **FRONTEND IMPLEMENTATION DECISION**, see `docs/OPEN_QUESTIONS.md` #37 |
+| `paymentId` | `string` | no | optional cross-link → `Payment.id` — **FRONTEND IMPLEMENTATION DECISION**, see `docs/OPEN_QUESTIONS.md` #37. When set, this record replaces that Payment's derived row on the Bank & Cash screen (no double counting) |
+| `mode` | `"bank" \| "cash"` | yes | how the money moved (owner's Bank / Cash filters). Records saved before this field existed read as `"bank"` — **FRONTEND IMPLEMENTATION DECISION**, `docs/OPEN_QUESTIONS.md` #106 |
+| `transactionDate` | `string` (YYYY-MM-DD) | yes | date the money moved; legacy records read as their creation day |
 | `partyOrVendorCode` | `string` | yes | "Party/vendor code" — free text, not a `Vendor.id` reference |
 | `paymentAmount` | `number` | yes | "Payment amount" |
 | `invoiceNumber` | `string` | yes | "Invoice number" — free text, not an `Invoice.id` reference |
@@ -774,6 +776,23 @@ Transcribes the owner's §8C "prepare fields for" list directly — a flat, per-
 | `createdAt` / `updatedAt` | ISO `string` | yes | |
 
 No stored status field. Relationships: `BankTransaction → Payment` (many-to-one, optional), `BankTransaction → Project` (many-to-one). Read/written by `/admin/finance/bank-cash`, a single list-plus-Dialog page, no dedicated `/new`/`/[id]` routes.
+
+### Bank & Cash ledger (derived, not stored) and `CashBalanceEntry` — added 30 Dec 2026
+
+The Bank & Cash screen shows one merged ledger (`LedgerRow`, `src/lib/utils/bank-cash-ledger.ts`): every manual `BankTransaction` (always direction **paid**) plus one row per `Payment` from Payments & Receipts (`direction: "receipt"` → **received**, linked to the customer; `"payment"` → **paid**, linked to the vendor/invoice). `Payment.mode` maps to the ledger mode: `cash` → cash; `bank_transfer`, `cheque`, `upi`, `other` → bank. Nothing new is stored for linked rows.
+
+`CashBalanceEntry` — `src/types/domain/cash-balance.ts` · adapter `src/lib/api/adapters/cash-balance-adapter.ts` · mock `src/data/mock/cash-balance.ts`. The owner: "Cash balance has to be added manually by adding date, value & source of money."
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `string` | yes | |
+| `date` | `string` (YYYY-MM-DD) | yes | "date" |
+| `amount` | `number` | yes | "value", rupees, > 0 |
+| `source` | `string` | yes | "source of money", free text |
+| `notes` | `string` | no | |
+| `createdById` / `createdByName` / `createdAt` | `string` | yes | who added it and when |
+
+Overview figures (`computeOverview`): Total Receipts = Σ received; Total Payments = Σ paid; Cash Balance = Σ cash additions + cash receipts − cash payments; Bank Balance = bank receipts − bank payments (no opening bank balance is captured); Available Funds = cash + bank. Company-wide — the search, chips and project filter only affect the table.
 
 ## TaxRecord — implemented (Part 17)
 

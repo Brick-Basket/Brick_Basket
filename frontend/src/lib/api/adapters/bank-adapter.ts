@@ -32,7 +32,7 @@ export interface BankTransactionListParams {
   search?: string;
   projectId?: string;
   yearOfExecution?: number;
-  sortBy?: "createdAt" | "paymentAmount" | "yearOfExecution";
+  sortBy?: "createdAt" | "paymentAmount" | "yearOfExecution" | "transactionDate";
   sortDir?: "asc" | "desc";
   page?: number;
   pageSize?: number;
@@ -55,7 +55,12 @@ export interface BankTransactionAdapter {
 class MockBankTransactionAdapter implements BankTransactionAdapter {
   private _items = persisted<BankTransaction>("bank.items", mockBankTransactions);
   private get items(): BankTransaction[] {
-    return this._items.get();
+    // Records saved in a browser before `mode`/`transactionDate` existed are read as bank entries on their creation day.
+    return this._items.get().map((t) => ({
+      ...t,
+      mode: t.mode ?? "bank",
+      transactionDate: t.transactionDate ?? t.createdAt.slice(0, 10),
+    }));
   }
   private set items(v: BankTransaction[]) {
     this._items.set(v);

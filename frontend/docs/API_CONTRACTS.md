@@ -1067,7 +1067,7 @@ Query params (frontend type: `BankTransactionListParams`), all optional:
 | `search` | string | matches `partyOrVendorCode` or `invoiceNumber`, case-insensitive |
 | `projectId` | string | exact match |
 | `yearOfExecution` | string | exact match |
-| `sortBy` | `"createdAt" \| "paymentAmount" \| "yearOfExecution"` | default `createdAt` |
+| `sortBy` | `"createdAt" \| "paymentAmount" \| "yearOfExecution" \| "transactionDate"` | default `createdAt` |
 | `sortDir` | `"asc" \| "desc"` | default `desc` |
 | `page` / `pageSize` | number | default `1` / `10` |
 
@@ -1079,7 +1079,7 @@ Response `200`: a single `BankTransaction`. `404` if not found.
 
 #### `POST /api/bank-transactions` — create — `finance:write`
 
-Request body (frontend type: `CreateBankTransactionInput`): every field of `BankTransaction` except `id`/`createdAt`/`updatedAt`, i.e. `{ paymentId?, partyOrVendorCode, paymentAmount, invoiceNumber, accountNumber?, utrNumber?, projectId, yearOfExecution, state, city, taxAmount, tdsDetails?, gstin?, taxComponent?, itcApplicable, notes? }`. Backend responsibility: when `paymentId` is provided, rejects with `422` if that `Payment` doesn't exist; assigns `id`, both timestamps.
+Request body (frontend type: `CreateBankTransactionInput`): every field of `BankTransaction` except `id`/`createdAt`/`updatedAt`, i.e. `{ paymentId?, mode ("bank"|"cash"), transactionDate, partyOrVendorCode, paymentAmount, invoiceNumber, accountNumber?, utrNumber?, projectId, yearOfExecution, state, city, taxAmount, tdsDetails?, gstin?, taxComponent?, itcApplicable, notes? }`. Backend responsibility: when `paymentId` is provided, rejects with `422` if that `Payment` doesn't exist; assigns `id`, both timestamps.
 
 Response `201`: the created `BankTransaction`.
 
@@ -1090,6 +1090,16 @@ Request body (frontend type: `UpdateBankTransactionInput`): any subset of the sa
 Response `200`: the updated `BankTransaction`.
 
 Errors (all BankTransaction endpoints): `401` unauthenticated, `403` missing permission, `404` unknown entry or (when `paymentId` given) unknown payment, `422` validation.
+
+#### Bank & Cash ledger and cash balance (added 30 Dec 2026)
+
+`GET /api/bank-cash/ledger` — `finance:read` — merged list of manual entries and linked Payments & Receipts. Until this exists the frontend merges client-side from `GET /api/bank-transactions`, `GET /api/payments`, vendors, customers and invoices (`loadBankCashLedger`). Row shape: `{ id, source: "linked"|"manual", direction: "received"|"paid", mode: "bank"|"cash", date, party, reference, amount, projectId, yearOfExecution, state?, city?, taxAmount?, itcApplicable?, paymentId? }`. Rules: a `Payment` with `direction: "receipt"` is **received**, `"payment"` is **paid**; `Payment.mode` `cash` → cash, everything else → bank; a `BankTransaction` is always **paid** and, when it carries a `paymentId`, replaces that Payment's row. Optional query params the backend may add: `direction`, `mode`, `projectId`, `search`.
+
+`GET /api/bank-cash/overview` — `finance:read` — `{ cashBalance, bankBalance, totalReceipts, totalPayments, availableFunds, todayReceived, todayPaid }` (company-wide; formulas in DATA_MODELS.md → Bank & Cash ledger). Computed client-side today.
+
+`GET /api/cash-balance-entries` — `finance:read` — `CashBalanceEntry[]`, newest date first.
+
+`POST /api/cash-balance-entries` — `finance:write` — body `{ date, amount, source, notes? }`; `422` if `amount <= 0`, `source` empty or `date` missing; assigns `id`, `createdBy*`, `createdAt`. Response `201`: the created entry. No edit/delete endpoint (additions are an audit trail).
 
 Permissions (all three entities above): `finance:read`/`finance:write` were already defined in Part 3 and were already correctly assigned (`admin`/`finance` both; `customer` read-only, used by `/dashboard/payments`) — **no permission changes were needed for this part.**
 

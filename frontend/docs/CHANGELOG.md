@@ -1,5 +1,23 @@
 # Changelog
 
+## Bank & Cash: linked payments + manual entries, filters, cash balance and overview (30 Dec 2026)
+
+Owner asked that Bank & Cash support both linked payments and manual entries, add Received / Paid / Bank / Cash filters beside the search bar, take the cash balance manually (date, value, source), and show a Cash & Bank Overview.
+
+| Before | Now |
+|---|---|
+| The page listed only manually typed entries. | One list of everything: every payment and receipt from Payments & Receipts (marked "Linked") plus manual entries (marked "Manual"), with Date, Type, Mode, Party/Vendor Code, Project, State/City, Amount (green + for received, red − for paid), Tax, ITC and Entry columns. |
+| Search and project filter only. | Four chips next to the search bar: Received (green) = receipts linked to the customer; Paid (red) = linked and unlinked payments; Bank (black); Cash (black). Chips combine: Paid + Cash shows cash payments. |
+| No cash balance. | "Add Cash Balance" takes date, value and source of money; the additions are listed under the table. |
+| No overview. | "Cash & Bank Overview" card: Total Cash Balance, Total Bank Balance (with today's received/paid), Total Receipts, Total Payments, Total Available Funds. |
+| Manual entries had no bank/cash choice or date. | New "Paid Through" (Bank/Cash) and "Transaction Date" on the entry form. Older saved entries read as Bank on their creation day. |
+
+How it adds up: Cash = cash additions + cash receipts − cash payments; Bank = bank receipts − bank payments; Available = cash + bank. The overview is company-wide; the table still follows the project in the top bar. Linked rows open Payments & Receipts for editing. An entry linked to a payment replaces that payment's row, so nothing is counted twice. The rupee figures on the owner's reference card were treated as layout samples.
+
+Files: `bank-transaction.ts` (`mode`, `transactionDate`), `cash-balance.ts`, `bank-cash-ledger.ts` (merge, filters, overview), `bank-cash-ledger-adapter.ts`, `cash-balance-adapter.ts`, `use-bank-cash-ledger.ts`, `bank-cash-overview.tsx`, `cash-balance-form.tsx`, `cash-balance-list.tsx`, `bank-transaction-filters.tsx`, `bank-transaction-table.tsx`, `bank-transaction-form.tsx`, `bank-cash/page.tsx`, mock data.
+
+Checks: `tsc --noEmit` clean; 158/158 tests (6 new for the merge, chip logic, overview maths and sorting). In the running app: overview tiles and chip filters gave the expected rows; adding ₹25,000 cash moved the cash tile by +25,000 and a ₹1,000 manual cash payment moved it by −1,000 and showed under Paid + Cash. Open questions: OPEN_QUESTIONS #106 (notably whether a bank opening balance is needed).
+
 ## Breadcrumb "Supply Chain" no longer opens "Page not found" (30 Dec 2026)
 
 Reported with a screenshot: `localhost:3000/admin/supply-chain` showed "Page not found".

@@ -14,6 +14,8 @@ import type { BankTransaction } from "@/types/domain/bank-transaction";
 export const mockBankTransactions: BankTransaction[] = [
   {
     id: "bank_1",
+    mode: "bank",
+    transactionDate: "2026-07-28",
     paymentId: "pay_1",
     partyOrVendorCode: "300002",
     paymentAmount: 300_000,
@@ -34,6 +36,8 @@ export const mockBankTransactions: BankTransaction[] = [
   },
   {
     id: "bank_2",
+    mode: "bank",
+    transactionDate: "2026-08-10",
     paymentId: "pay_2",
     partyOrVendorCode: "300002",
     paymentAmount: 210_000,
@@ -54,6 +58,8 @@ export const mockBankTransactions: BankTransaction[] = [
   },
   {
     id: "bank_3",
+    mode: "cash",
+    transactionDate: "2026-08-14",
     partyOrVendorCode: "Local Hardware Store (Cash)",
     paymentAmount: 8_500,
     invoiceNumber: "CASH-2026-014",

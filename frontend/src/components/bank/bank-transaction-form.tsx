@@ -21,6 +21,8 @@ import type { BankTransaction } from "@/types/domain/bank-transaction";
 
 const bankFormSchema = z.object({
   paymentId: z.string().optional(),
+  mode: z.enum(["bank", "cash"]),
+  transactionDate: z.string().min(1, "Pick the transaction date"),
   partyOrVendorCode: z.string().min(1, "Add a party/vendor code"),
   paymentAmount: z.coerce.number().nonnegative("Amount can't be negative"),
   invoiceNumber: z.string().min(1, "Add an invoice number"),
@@ -74,6 +76,8 @@ export function BankTransactionForm({
     resolver: zodResolver(bankFormSchema),
     defaultValues: {
       paymentId: transaction?.paymentId ?? "",
+      mode: transaction?.mode ?? "bank",
+      transactionDate: transaction?.transactionDate ?? new Date().toISOString().slice(0, 10),
       partyOrVendorCode: transaction?.partyOrVendorCode ?? "",
       paymentAmount: transaction?.paymentAmount ?? 0,
       invoiceNumber: transaction?.invoiceNumber ?? "",
@@ -97,6 +101,8 @@ export function BankTransactionForm({
     const actor = { id: session.user.id, name: session.user.name };
     const input = {
       paymentId: values.paymentId || undefined,
+      mode: values.mode,
+      transactionDate: values.transactionDate,
       partyOrVendorCode: values.partyOrVendorCode,
       paymentAmount: values.paymentAmount,
       invoiceNumber: values.invoiceNumber,
@@ -130,7 +136,7 @@ export function BankTransactionForm({
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
-      <FormField label="Linked Payment (optional)" htmlFor="bank-payment" hint="Only when this entry corresponds to a modeled Payment.">
+      <FormField label="Linked Payment (optional)" htmlFor="bank-payment" hint="Only when this entry corresponds to a payment already recorded in Payments & Receipts — it then replaces that payment's row so nothing is counted twice.">
         <Select id="bank-payment" {...register("paymentId")}>
           <option value="">No linked Payment</option>
           {(paymentResult?.items ?? []).map((p) => (
@@ -140,6 +146,18 @@ export function BankTransactionForm({
           ))}
         </Select>
       </FormField>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField label="Paid Through" htmlFor="bank-mode" required hint="Bank for transfers/cheques/UPI, Cash for cash payments.">
+          <Select id="bank-mode" {...register("mode")}>
+            <option value="bank">Bank</option>
+            <option value="cash">Cash</option>
+          </Select>
+        </FormField>
+        <FormField label="Transaction Date" htmlFor="bank-date" required error={errors.transactionDate?.message}>
+          <Input id="bank-date" type="date" invalid={!!errors.transactionDate} {...register("transactionDate")} />
+        </FormField>
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Party/Vendor Code" htmlFor="bank-party" required error={errors.partyOrVendorCode?.message}>
