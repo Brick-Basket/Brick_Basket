@@ -1,5 +1,9 @@
 # Changelog
 
+## Progress photos now open full size (1 Jan 2027)
+
+Clicking a photo or video under Progress Photographs (Customer detail), or in the Site Updates detail panel and the contract progress view, did nothing: the tiles were plain pictures with no viewer behind them. They now open a full-size viewer with Previous/Next buttons, left/right arrow keys, the caption and a count (for example 2 / 6), and close with the X, a click outside, or Escape. Videos open with playback controls. Tiles that have no file on record stay non-clickable and keep their "No file on record" note. Escape closes only the viewer, not the side panel under it. The small preview grid inside each Site Updates feed card is left as it was, because the whole card already opens the update's detail panel, where the photos can be enlarged. One shared component (`site-update-media-grid.tsx`) covers every place photos appear. Typecheck clean; there are no component tests in this repository, so the viewer itself is not covered by one, and it has not yet been clicked through in a browser.
+
 ## Projects: full edit, archive / restore, and guarded delete (1 Jan 2027)
 
 The Projects screen had no way to delete a project and no way to edit most of its details. Both were real gaps, and both are now closed. Decisions are recorded as Open Question #108.

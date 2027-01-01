@@ -40,7 +40,7 @@ export function SiteUpdateCard({
         )}
       </div>
 
-      <SiteUpdateMediaGrid media={update.media} compact />
+      <SiteUpdateMediaGrid media={update.media} compact enableViewer={false} />
 
       <p className="line-clamp-2 text-sm text-ink">{update.remarks}</p>
 
