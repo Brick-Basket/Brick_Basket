@@ -17,7 +17,9 @@ import { useSession } from "@/components/providers/auth-provider";
 import { useRFQ, useSetVendorQuote, useRemoveVendorQuote, useSelectVendor, useFinalizeRFQ, useUpdateRFQ } from "@/hooks/use-rfq";
 import { rfqAdapter } from "@/lib/api/adapters/rfq-adapter";
 import { useVendors } from "@/hooks/use-vendors";
-import { usePurchaseOrders } from "@/hooks/use-purchase-orders";
+import { usePurchaseOrders, useClaimedRfqLineIds } from "@/hooks/use-purchase-orders";
+import { getRfqRequisitionIds, isLineFinalized, isLineReadyToFinalize } from "@/lib/utils/rfq-lines";
+import { useRequisitions } from "@/hooks/use-requisitions";
 import { RFQComparisonTable } from "@/components/rfq/rfq-comparison-table";
 import { useOrderBalances } from "@/hooks/use-order-balances";
 import { RFQVendorQuoteForm } from "@/components/rfq/rfq-vendor-quote-form";
@@ -58,6 +60,7 @@ export function RFQDetail({
   // the explicit RFQ → Purchase Order hand-off (Part 10) the same way
   // Part 9 wired Requisition → RFQ.
   const { result: poLookup } = usePurchaseOrders({ rfqId, pageSize: 50 });
+  const claimedLineIds = useClaimedRfqLineIds(rfqId, poLookup);
 
   const { submit: setQuote, status: setQuoteStatus, error: setQuoteError, } = useSetVendorQuote();
   const { submit: removeQuote, status: removeQuoteStatus, error: removeQuoteError } = useRemoveVendorQuote();
@@ -67,11 +70,16 @@ export function RFQDetail({
 
   const [addingQuoteForLine, setAddingQuoteForLine] = useState<string | null>(null);
   const [confirmFinalize, setConfirmFinalize] = useState(false);
+  // Items the purchaser has un-ticked — every item that is ready (open, vendor
+  // selected) is ticked by default, so the common case needs no extra clicks.
+  const [unpickedLineIds, setUnpickedLineIds] = useState<Set<string>>(new Set());
   const [editingTax, setEditingTax] = useState(false);
   const [taxInput, setTaxInput] = useState("");
   // Called unconditionally, before the loading/error early returns below —
   // `rfq` may still be undefined on the first render (Rules of Hooks).
   const { project } = useProject(rfq?.projectId ?? null);
+  // OPEN_QUESTIONS #105: requisition numbers for the header links and the "From" column.
+  const { result: requisitionsResult } = useRequisitions({ pageSize: 100 });
 
   if (status === "loading") {
     return (
@@ -84,7 +92,7 @@ export function RFQDetail({
   }
 
   if (status === "error" || !rfq) {
-    return <ErrorState title="Could not load this RFQ" description={error ?? undefined} onRetry={refetch} />;
+    return <ErrorState title="Could not load this quote comparison" description={error ?? undefined} onRetry={refetch} />;
   }
 
   const actor = session ? { id: session.user.id, name: session.user.name } : null;
@@ -97,21 +105,41 @@ export function RFQDetail({
     (quotesByLine[q.rfqLineId] ??= []).push(q);
   }
 
-  const allLinesSelected = lines.length > 0 && lines.every((l) => l.selectedVendorId);
+  // Item-by-item finalization (OPEN_QUESTIONS #104): an item can be finalized
+  // — and ordered — as soon as it has a selected vendor, without waiting for
+  // quotes on the other items.
+  const finalizedLineIds = new Set(lines.filter((l) => isLineFinalized(rfq, l)).map((l) => l.id));
+  const openLines = lines.filter((l) => !finalizedLineIds.has(l.id));
+  const readyLines = lines.filter((l) => isLineReadyToFinalize(rfq, l));
+  const pickedLines = readyLines.filter((l) => !unpickedLineIds.has(l.id));
+  const pickedLineIds = new Set(pickedLines.map((l) => l.id));
+  const finalizingAllOpen = openLines.length > 0 && pickedLines.length === openLines.length;
+  const togglePick = (lineId: string) =>
+    setUnpickedLineIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(lineId)) next.delete(lineId);
+      else next.add(lineId);
+      return next;
+    });
   const busy = setQuoteStatus === "loading" || removeQuoteStatus === "loading" || selectVendorStatus === "loading";
 
   // Distinct vendor groups among this RFQ's selected lines — one Purchase
   // Order per group (Part 10), never one PO per RFQ. Computed here rather
   // than stored, same "computed-not-stored" approach as the comparison
   // table's derived figures.
-  const vendorGroups: { vendorId: string; lineCount: number }[] = [];
-  if (rfq.status === "finalized") {
-    const counts = new Map<string, number>();
+  // Only finalized items appear here; `orderedCount` of them already sit on a
+  // Purchase Order, `lineCount - orderedCount` still need one.
+  const vendorGroups: { vendorId: string; lineCount: number; orderedCount: number }[] = [];
+  {
+    const counts = new Map<string, { lineCount: number; orderedCount: number }>();
     for (const l of lines) {
-      if (!l.selectedVendorId) continue;
-      counts.set(l.selectedVendorId, (counts.get(l.selectedVendorId) ?? 0) + 1);
+      if (!l.selectedVendorId || !finalizedLineIds.has(l.id)) continue;
+      const c = counts.get(l.selectedVendorId) ?? { lineCount: 0, orderedCount: 0 };
+      c.lineCount += 1;
+      if (claimedLineIds.has(l.id)) c.orderedCount += 1;
+      counts.set(l.selectedVendorId, c);
     }
-    for (const [vendorId, lineCount] of counts) vendorGroups.push({ vendorId, lineCount });
+    for (const [vendorId, c] of counts) vendorGroups.push({ vendorId, ...c });
   }
   const activeLine = addingQuoteForLine ? lines.find((l) => l.id === addingQuoteForLine) : undefined;
   const activeLineQuotedVendorIds = new Set((activeLine ? quotesByLine[activeLine.id] : [])?.map((q) => q.vendorId) ?? []);
@@ -163,9 +191,10 @@ export function RFQDetail({
 
   const handleFinalize = async () => {
     if (!actor) return;
-    const result = await finalize(rfq.id, actor);
+    const result = await finalize(rfq.id, actor, pickedLines.map((l) => l.id));
     if (result) {
       setConfirmFinalize(false);
+      setUnpickedLineIds(new Set());
       refetch();
     }
   };
@@ -181,20 +210,31 @@ export function RFQDetail({
     }
   };
 
+  const sourceRequisitionIds = getRfqRequisitionIds(rfq);
+  const requisitionLabels: Record<string, string> = {};
+  for (const r of requisitionsResult?.items ?? []) requisitionLabels[r.id] = r.requisitionNumber;
+  const multiRequisition = sourceRequisitionIds.length > 1;
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">{rfq.rfqNumber}</p>
-          <h2 className="font-heading text-xl font-semibold text-ink">{project?.name ?? "RFQ"}</h2>
+          <h2 className="font-heading text-xl font-semibold text-ink">{project?.name ?? "Quote Comparison"}</h2>
           <p className="text-sm text-ink-muted">
             Prepared by {rfq.preparedByName}
             {onOpenRequisition && (
               <>
                 {" · "}
-                <button type="button" className="text-brand-red underline-offset-2 hover:underline" onClick={() => onOpenRequisition(rfq.requisitionId)}>
-                  View source requisition
-                </button>
+                {multiRequisition ? "Source requisitions: " : "Source requisition: "}
+                {sourceRequisitionIds.map((id, i) => (
+                  <span key={id}>
+                    {i > 0 && ", "}
+                    <button type="button" className="text-brand-red underline-offset-2 hover:underline" onClick={() => onOpenRequisition(id)}>
+                      {requisitionLabels[id] ?? "View requisition"}
+                    </button>
+                  </span>
+                ))}
               </>
             )}
           </p>
@@ -261,7 +301,13 @@ export function RFQDetail({
           lines={lines}
           quotesByLine={quotesByLine}
           vendorsById={vendorsById}
-          canEdit={canEdit && rfq.status === "draft"}
+          canEdit={canEdit && rfq.status !== "finalized"}
+          showFinalizeColumn={rfq.status !== "finalized"}
+          finalizedLineIds={finalizedLineIds}
+          pickedLineIds={pickedLineIds}
+          onTogglePick={togglePick}
+          requisitionLabels={multiRequisition ? requisitionLabels : undefined}
+          onOpenRequisition={onOpenRequisition}
           onAddQuoteClick={setAddingQuoteForLine}
           onRemoveQuote={handleRemoveQuote}
           onSelectVendor={handleSelectVendor}
@@ -271,62 +317,70 @@ export function RFQDetail({
         />
       </div>
 
-      {rfq.status === "draft" && (
+      {rfq.status !== "finalized" && (
         <PermissionGuard permission="rfq:compare">
           <Card>
             <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-6">
-              <p className="text-sm text-ink-muted">
-                {allLinesSelected
-                  ? "Every line has a selected vendor — ready to finalize."
-                  : "Select a vendor for every line above before finalizing."}
-              </p>
+              <div className="text-sm text-ink-muted">
+                <p>
+                  {readyLines.length === 0
+                    ? "Select a vendor for an item above to make it ready to finalize."
+                    : `${readyLines.length} of ${openLines.length} open item${openLines.length === 1 ? " is" : "s are"} ready (vendor selected). ${pickedLines.length} ticked.`}
+                </p>
+                <p className="mt-0.5 text-xs">
+                  You can finalize items one at a time — items you finalize can go to a Purchase Order straight away, and the others stay open for quotes.
+                </p>
+              </div>
               {finalizeError && <p className="text-sm text-error">{finalizeError}</p>}
-              <Button onClick={() => setConfirmFinalize(true)} disabled={!allLinesSelected || finalizeStatus === "loading"}>
-                Finalize RFQ
+              <Button onClick={() => setConfirmFinalize(true)} disabled={pickedLines.length === 0 || finalizeStatus === "loading"}>
+                {finalizingAllOpen ? "Finalize Quote" : `Finalize ${pickedLines.length} Item${pickedLines.length === 1 ? "" : "s"}`}
               </Button>
             </CardContent>
           </Card>
         </PermissionGuard>
       )}
 
-      {rfq.status === "finalized" && vendorGroups.length > 0 && (
+      {vendorGroups.length > 0 && (
         <div>
           <h3 className="mb-3 font-heading text-sm font-semibold text-ink">Purchase Orders</h3>
           <div className="flex flex-col gap-2">
             {vendorGroups.map((group) => {
-              const existingPO = (poLookup?.items ?? []).find((po) => po.vendorId === group.vendorId);
+              const vendorPOs = (poLookup?.items ?? []).filter((po) => po.vendorId === group.vendorId);
               const vendor = vendorsById[group.vendorId];
+              const toOrder = group.lineCount - group.orderedCount;
               return (
                 <Card key={group.vendorId}>
                   <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-6">
                     <div>
                       <p className="font-medium text-ink">{vendor?.tradeName ?? "Unknown vendor"}</p>
                       <p className="text-xs text-ink-muted">
-                        {group.lineCount} line{group.lineCount === 1 ? "" : "s"} selected
+                        {group.lineCount} finalized item{group.lineCount === 1 ? "" : "s"}
+                        {group.orderedCount > 0 ? ` · ${group.orderedCount} on a Purchase Order` : ""}
                       </p>
                     </div>
-                    {existingPO ? (
-                      <div className="flex items-center gap-2">
-                        <StatusBadge status={existingPO.status} config={PO_STATUS_CONFIG} />
-                        <PermissionGuard permission="po:read">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() =>
-                              onOpenPurchaseOrder ? onOpenPurchaseOrder(existingPO.id) : router.push(`${ADMIN_ROUTES.purchaseOrders}/${existingPO.id}`)
-                            }
-                          >
-                            View PO
+                    <div className="flex flex-wrap items-center gap-2">
+                      {vendorPOs.map((po) => (
+                        <div key={po.id} className="flex items-center gap-2">
+                          <StatusBadge status={po.status} config={PO_STATUS_CONFIG} />
+                          <PermissionGuard permission="po:read">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => (onOpenPurchaseOrder ? onOpenPurchaseOrder(po.id) : router.push(`${ADMIN_ROUTES.purchaseOrders}/${po.id}`))}
+                            >
+                              View PO
+                            </Button>
+                          </PermissionGuard>
+                        </div>
+                      ))}
+                      {toOrder > 0 && (
+                        <PermissionGuard permission="po:create">
+                          <Button size="sm" onClick={() => router.push(`${ADMIN_ROUTES.purchaseOrders}/new?rfqId=${rfq.id}&vendorId=${group.vendorId}`)}>
+                            Create PO{vendorPOs.length > 0 ? ` for ${toOrder} more item${toOrder === 1 ? "" : "s"}` : ""}
                           </Button>
                         </PermissionGuard>
-                      </div>
-                    ) : (
-                      <PermissionGuard permission="po:create">
-                        <Button size="sm" onClick={() => router.push(`${ADMIN_ROUTES.purchaseOrders}/new?rfqId=${rfq.id}&vendorId=${group.vendorId}`)}>
-                          Create PO
-                        </Button>
-                      </PermissionGuard>
-                    )}
+                      )}
+                    </div>
                   </CardContent>
                 </Card>
               );
@@ -362,8 +416,12 @@ export function RFQDetail({
         open={confirmFinalize}
         onClose={() => setConfirmFinalize(false)}
         onConfirm={handleFinalize}
-        title="Finalize this RFQ?"
-        description="Locks the comparison and its vendor selections — Purchase Orders (Part 10) picks up from here. Quotes and selections can no longer be changed afterward."
+        title={finalizingAllOpen ? "Finalize this quote?" : `Finalize ${pickedLines.length} item${pickedLines.length === 1 ? "" : "s"}?`}
+        description={
+          finalizingAllOpen
+            ? "Locks the remaining items and their vendor selections — Purchase Orders pick up from here. Their quotes and selections can no longer be changed afterward."
+            : `Locks the ${pickedLines.length} ticked item${pickedLines.length === 1 ? "" : "s"} and ${pickedLines.length === 1 ? "its" : "their"} vendor selection so ${pickedLines.length === 1 ? "it" : "they"} can go to a Purchase Order. The other ${openLines.length - pickedLines.length} item${openLines.length - pickedLines.length === 1 ? " stays" : "s stay"} open for quotes. Locked items can no longer be changed, and the applicable tax is fixed from now on.`
+        }
         confirmLabel="Finalize"
         loading={finalizeStatus === "loading"}
         // BUG FIX: `finalizeError` was already tracked and rendered on the

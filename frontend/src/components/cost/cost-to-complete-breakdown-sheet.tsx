@@ -26,8 +26,8 @@ export function CostToCompleteBreakdownSheet({ row, onClose }: { row: CostToComp
             <p className="font-heading text-lg font-semibold text-ink">{formatINR(row.originalEstimate)}</p>
             <p className="text-xs text-ink-muted">
               {row.originalEstimateSource === "accepted_cost_estimate"
-                ? "Derived from this project's Accepted Cost Estimate: Σ(ACE item rate × requisitioned quantity) across every non-rejected requisition line raised against this category (Part 8)."
-                : "No requisition has yet been raised against this category's Accepted Cost Estimate items, so this falls back to the project's Project Cost Accounting budget for this category (Part 15)."}
+                ? "This category has no budget in Project Cost Accounting yet, so it uses the project's full Accepted Cost Estimate for it: Σ(ACE item rate × ACE quantity) (Part 8)."
+                : "The category's budget in Project Cost Accounting (Part 15) — the same figure that screen shows, so the two always agree."}
             </p>
           </div>
 
@@ -51,21 +51,22 @@ export function CostToCompleteBreakdownSheet({ row, onClose }: { row: CostToComp
           <div className="flex flex-col gap-2 rounded-card border border-border p-3">
             <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">Balance to complete (C)</p>
             <div className="flex items-center justify-between">
-              <span className="text-ink-muted">Ordered, not yet completed</span>
+              <span className="text-ink-muted">Ordered, not yet completed (service &amp; composite)</span>
               <span className="font-medium text-ink">{formatINR(row.orderedNotCompleted)}</span>
             </div>
             <p className="text-xs text-ink-muted">
-              max(0, Ordered total {formatINR(row.orderedTotal)} − Completed {formatINR(row.completedToDate)}) — traced from
-              this project&apos;s Purchase Orders (past draft, not rejected) back to this category via the RFQ line&apos;s Accepted
-              Cost Estimate reference.
+              Only service/composite orders count (owner rule). Of {formatINR(row.orderedTotal)} ordered for this category,{" "}
+              {formatINR(row.orderedServiceTotal)} is service work; the unfinished part of that is shown here. Supply orders
+              not yet received are not counted — they stay in the balance still to procure below. Traced from this
+              project&apos;s Purchase Orders (past draft, not rejected) via the RFQ line&apos;s Accepted Cost Estimate item.
             </p>
             <div className="flex items-center justify-between border-t border-border pt-2">
               <span className="text-ink-muted">Balance still to be ordered</span>
               <span className="font-medium text-ink">{formatINR(row.balanceToBeOrdered)}</span>
             </div>
             <p className="text-xs text-ink-muted">
-              max(0, Original Estimate {formatINR(row.originalEstimate)} − max(Completed {formatINR(row.completedToDate)},
-              Ordered {formatINR(row.orderedTotal)})) — the part of the estimate not yet covered by either spend or an order.
+              max(0, Original Estimate {formatINR(row.originalEstimate)} − Completed {formatINR(row.completedToDate)} −
+              Ordered-not-completed {formatINR(row.orderedNotCompleted)}) — material still to procure plus service not yet ordered.
             </p>
             <div className="flex items-center justify-between border-t border-border pt-2 font-medium text-ink">
               <span>Total (C)</span>
@@ -89,9 +90,8 @@ export function CostToCompleteBreakdownSheet({ row, onClose }: { row: CostToComp
 
           <p className="text-xs text-ink-muted">
             This lineage is a frontend implementation decision, not an owner-confirmed formula — see{" "}
-            <code className="rounded bg-surface-muted px-1 py-0.5">docs/OPEN_QUESTIONS.md</code> #39, particularly the gap
-            left by <code className="rounded bg-surface-muted px-1 py-0.5">ACEItem</code> carrying no quantity and the
-            un-implemented &ldquo;supply vs. service &amp; composite works&rdquo; split for ordered-not-completed.
+            <code className="rounded bg-surface-muted px-1 py-0.5">docs/OPEN_QUESTIONS.md</code> #39 and #102 (Original
+            Estimate source; the supply vs. service &amp; composite split).
           </p>
         </div>
       )}

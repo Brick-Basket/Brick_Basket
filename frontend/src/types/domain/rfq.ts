@@ -14,13 +14,24 @@
  * *computed* UI state" framing: the comparison itself isn't an approval
  * workflow, only the final "lock it in and move to PO" step is.
  */
-export type RFQStatus = "draft" | "finalized";
+export type RFQStatus = "draft" | "partially_finalized" | "finalized";
 
 export interface RFQ {
   id: string;
   rfqNumber: string;
-  /** The approved requisition this RFQ was created from — one RFQ per requisition, never many. */
+  /**
+   * The first (primary) requisition this comparison draws items from. A
+   * comparison may now take items from several approved requisitions of the
+   * same project — read the full list through `getRfqRequisitionIds`
+   * (OPEN_QUESTIONS #105); this field stays for older records and links.
+   */
   requisitionId: string;
+  /**
+   * Every requisition this comparison draws items from (same project).
+   * Optional only because records saved before OPEN_QUESTIONS #105 do not
+   * have it — they behave as `[requisitionId]`.
+   */
+  requisitionIds?: string[];
   /** Denormalized from the requisition at creation time (never a live join) — see `docs/DATA_MODELS.md`'s field typing conventions. */
   projectId: string;
   status: RFQStatus;
@@ -41,7 +52,19 @@ export interface RFQ {
 }
 
 export type CreateRFQInput = {
-  requisitionId: string;
+  /**
+   * Take every item of this one requisition that is not yet in a comparison
+   * (the original behaviour). Ignored when `requisitionIds` is given.
+   */
+  requisitionId?: string;
+  /**
+   * OPEN_QUESTIONS #105 — take items from several approved requisitions of
+   * one project. Combine with `materialRequirementIds` to pick individual
+   * items; leave that out to take every item not yet in a comparison.
+   */
+  requisitionIds?: string[];
+  /** The individual requisition items (`MaterialRequirement.id`) to compare. */
+  materialRequirementIds?: string[];
   /** Defaults to a demo rate (18, i.e. GST 18%) when omitted — see `RFQAdapter.create`. */
   taxPercent?: number;
 };
@@ -63,6 +86,11 @@ export interface RFQLine {
   rfqId: string;
   /** Traces back to the requisition line this row was pulled from — `PurchaseRequisition.MaterialRequirement.id`. */
   materialRequirementId: string;
+  /**
+   * The requisition this row's item came from (OPEN_QUESTIONS #105). Optional
+   * only for older records — read it through `getLineRequisitionId`.
+   */
+  requisitionId?: string;
   description: string;
   uom: string;
   quantity: number;
@@ -79,6 +107,15 @@ export interface RFQLine {
    * IMPLEMENTATION DECISION**, see `docs/OPEN_QUESTIONS.md` #30.
    */
   selectedVendorId: string | null;
+  /**
+   * Item-by-item finalization (OPEN_QUESTIONS #104): set when this one line
+   * is locked in and may be turned into a Purchase Order, even while other
+   * lines of the same Quote Comparison are still waiting for quotes.
+   * `undefined`/`null` = still open. A line on an RFQ whose status is
+   * `"finalized"` counts as finalized whether or not this is set (older
+   * records) — always read it through `isLineFinalized`.
+   */
+  finalizedAt?: string | null;
 }
 
 /**

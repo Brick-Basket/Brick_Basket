@@ -54,9 +54,11 @@ export interface GSTRRecord {
    * Receipt Note (Final Query #8: GSTR purchase data must flow from the data
    * entered at GRN, not be re-keyed); absent/`"manual"` = entered by hand on
    * the GSTR page. A manual purchase record for the same `grnId` replaces the
-   * auto-generated one.
+   * auto-generated one. `"invoice"` = a SERVICE purchase generated from a vendor
+   * invoice (services have no GRN — owner §8F: purchases "including service &
+   * supply"); a manual purchase row with the same invoice number replaces it.
    */
-  source?: "manual" | "grn" | "receipt";
+  source?: "manual" | "grn" | "receipt" | "invoice";
   createdAt: string;
   updatedAt: string;
 }

@@ -6,7 +6,8 @@ import type { RFQStatus } from "@/types/domain/rfq";
  */
 export const RFQ_STATUS_CONFIG: Record<RFQStatus, { label: string; tone: "neutral" | "brand" | "success" | "warning" | "error" }> = {
   draft: { label: "In Comparison", tone: "brand" },
+  partially_finalized: { label: "Partly Finalized", tone: "warning" },
   finalized: { label: "Finalized", tone: "success" },
 };
 
-export const RFQ_STATUS_ORDER: RFQStatus[] = ["draft", "finalized"];
+export const RFQ_STATUS_ORDER: RFQStatus[] = ["draft", "partially_finalized", "finalized"];

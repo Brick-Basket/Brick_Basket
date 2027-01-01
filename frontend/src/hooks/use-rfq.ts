@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { rfqAdapter, type RFQActor, type RFQListParams, type RFQListResult } from "@/lib/api/adapters/rfq-adapter";
+import { rfqAdapter, type RFQActor, type RFQItemClaim, type RFQListParams, type RFQListResult } from "@/lib/api/adapters/rfq-adapter";
 import type { CreateRFQInput, RFQ, RFQLine, RFQVendorQuote, UpdateRFQInput } from "@/types/domain/rfq";
 
 type Status = "idle" | "loading" | "success" | "error";
@@ -29,7 +29,7 @@ export function useRFQs(params: RFQListParams) {
       .catch((e) => {
         if (cancelled) return;
         setStatus("error");
-        setError(e instanceof Error ? e.message : "Could not load RFQs. Please try again.");
+        setError(e instanceof Error ? e.message : "Could not load Quote Comparisons. Please try again.");
       });
     return () => {
       cancelled = true;
@@ -72,7 +72,7 @@ export function useRFQ(id: string | null) {
       .catch((e) => {
         if (cancelled) return;
         setStatus("error");
-        setError(e instanceof Error ? e.message : "Could not load this RFQ. Please try again.");
+        setError(e instanceof Error ? e.message : "Could not load this quote comparison. Please try again.");
       });
     return () => {
       cancelled = true;
@@ -108,6 +108,35 @@ function useMutation<Args extends unknown[], Result>(fn: (...args: Args) => Prom
   );
 
   return { submit, status, error };
+}
+
+/**
+ * OPEN_QUESTIONS #105 — which requisition items already sit in a quote
+ * comparison. Used by the New Quote Comparison form (to grey them out) and
+ * the Requisition screen (to show what is covered).
+ */
+export function useRFQClaims() {
+  const [claims, setClaims] = useState<RFQItemClaim[]>([]);
+  const [status, setStatus] = useState<Status>("idle");
+  useEffect(() => {
+    let cancelled = false;
+    setStatus("loading");
+    rfqAdapter
+      .listClaims()
+      .then((res) => {
+        if (cancelled) return;
+        setClaims(res);
+        setStatus("success");
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setStatus("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return { claims, status };
 }
 
 export function useCreateRFQ() {
@@ -150,5 +179,5 @@ export function useSelectVendor() {
 }
 
 export function useFinalizeRFQ() {
-  return useMutation((rfqId: string, actor: RFQActor) => rfqAdapter.finalize(rfqId, actor));
+  return useMutation((rfqId: string, actor: RFQActor, lineIds?: string[]) => rfqAdapter.finalize(rfqId, actor, lineIds));
 }

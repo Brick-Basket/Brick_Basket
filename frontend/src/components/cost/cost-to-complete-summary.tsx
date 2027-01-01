@@ -84,9 +84,9 @@ export function CostToCompleteSummary({ summary }: { summary: CostToCompleteSumm
         <summary className="cursor-pointer font-medium text-ink">How each column below is calculated</summary>
         <ul className="mt-2 flex flex-col gap-1.5 pl-4 [&>li]:list-disc">
           <li>
-            <span className="font-medium text-ink">Original Estimate (A)</span> — this project&apos;s Accepted Cost Estimate
-            items, priced at their own rate against the quantity actually requisitioned for the category (Part 8); falls back
-            to the Project Cost Accounting budget (Part 15) for a category with no requisition yet.
+            <span className="font-medium text-ink">Original Estimate (A)</span> — the category&apos;s budget in Project Cost
+            Accounting (Part 15), so both screens always agree; for a category with no budget there yet, the project&apos;s full
+            Accepted Cost Estimate for it (ACE rate × ACE quantity, Part 8).
           </li>
           <li>
             <span className="font-medium text-ink">Completed till date (B)</span> — this project&apos;s vendor Invoices (Part
@@ -95,9 +95,10 @@ export function CostToCompleteSummary({ summary }: { summary: CostToCompleteSumm
             far (vs. merely invoiced) is shown separately, for transparency — click a row to see both.
           </li>
           <li>
-            <span className="font-medium text-ink">Balance to complete (C)</span> — ordered-but-not-yet-completed value
-            (traced from this project&apos;s non-draft, non-rejected Purchase Orders back to an Accepted Cost Estimate category)
-            plus balance-still-to-be-ordered value (the part of the original estimate not yet covered by spend or an order).
+            <span className="font-medium text-ink">Balance to complete (C)</span> — ordered-but-not-yet-completed value, for
+            <em> service and composite works only</em> (supply orders are not counted until they are received and invoiced),
+            traced from this project&apos;s non-draft, non-rejected Purchase Orders back to an Accepted Cost Estimate item,
+            plus the balance still to be ordered (the part of the original estimate not yet covered by spend or a service order).
           </li>
           <li>
             <span className="font-medium text-ink">Total Estimated Value (D)</span> — B + C, exactly the owner&apos;s formula.

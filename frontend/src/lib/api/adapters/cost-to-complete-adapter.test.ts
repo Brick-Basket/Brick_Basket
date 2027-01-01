@@ -5,6 +5,10 @@ import { purchaseOrdersAdapter } from "./purchase-orders-adapter";
 import { requisitionsAdapter } from "./requisitions-adapter";
 import { invoiceAdapter } from "./invoices-adapter";
 import { paymentAdapter } from "./payments-adapter";
+import { aceAdapter } from "./ace-adapter";
+import { rfqAdapter } from "./rfq-adapter";
+import { costAdapter } from "./cost-adapter";
+import type { ACENature } from "@/types/domain/ace-item";
 
 /**
  * Core derivation only — this adapter has no mock data of its own (see its
@@ -31,22 +35,26 @@ describe("costToCompleteAdapter — core derivation", () => {
     expect(civilRow).toBeDefined();
 
     const orderedTotal = 500 * 100; // quantity × quoted rate
-    const originalEstimate = 500 * 68; // ace_1's own quantity (500, from the requisition line) × its ACE rate (₹68/kg)
-    expect(civilRow?.originalEstimate).toBe(originalEstimate); // genuinely ACE-derived — this requisition's own predefined line against ace_1
-    expect(civilRow?.originalEstimateSource).toBe("accepted_cost_estimate");
+    // A fresh project has no CostEntry budget and no ACE items of its own, so (A) is 0
+    // (the requisitioned quantity no longer feeds the estimate — OPEN_QUESTIONS #102).
+    expect(civilRow?.originalEstimate).toBe(0);
+    expect(civilRow?.originalEstimateSource).toBe("cost_entry_budget");
     expect(civilRow?.completedToDate).toBe(0); // no Invoice traced for this fresh project, and no CostEntry either
     expect(civilRow?.completedToDateSource).toBe("cost_entry_actual");
     expect(civilRow?.completedToDatePaid).toBe(0); // no Payment traced either
     expect(civilRow?.orderedTotal).toBe(orderedTotal);
-    expect(civilRow?.orderedNotCompleted).toBe(orderedTotal); // max(0, orderedTotal - 0)
-    expect(civilRow?.balanceToBeOrdered).toBe(0); // max(0, originalEstimate - max(0, orderedTotal)) = 0, since orderedTotal > originalEstimate
-    expect(civilRow?.balanceToComplete).toBe(orderedTotal);
-    expect(civilRow?.totalEstimatedValue).toBe(orderedTotal); // completedToDate + balanceToComplete
-    expect(civilRow?.variance).toBe(originalEstimate - orderedTotal); // originalEstimate - totalEstimatedValue
+    // ace_1 is a SUPPLY item (civil) — an unreceived supply order is NOT "ordered but yet to
+    // be completed" (owner: service & composite only), so nothing lands in (C) from it.
+    expect(civilRow?.orderedServiceTotal).toBe(0);
+    expect(civilRow?.orderedNotCompleted).toBe(0);
+    expect(civilRow?.balanceToBeOrdered).toBe(0);
+    expect(civilRow?.balanceToComplete).toBe(0);
+    expect(civilRow?.totalEstimatedValue).toBe(0);
+    expect(civilRow?.variance).toBe(0);
 
-    expect(summary.totalOriginalEstimate).toBe(originalEstimate);
-    expect(summary.totalEstimatedValue).toBe(orderedTotal);
-    expect(summary.totalVariance).toBe(originalEstimate - orderedTotal);
+    expect(summary.totalOriginalEstimate).toBe(0);
+    expect(summary.totalEstimatedValue).toBe(0);
+    expect(summary.totalVariance).toBe(0);
     expect(summary.unallocatedOrderedTotal).toBe(0); // the line traced cleanly via ace_1
   });
 
@@ -138,5 +146,94 @@ describe("costToCompleteAdapter — core derivation", () => {
     const summary = await costToCompleteAdapter.getSummary(projectId);
     expect(summary.rows).toHaveLength(0); // no traceable category — nothing to build a row from
     expect(summary.unallocatedOrderedTotal).toBe(10 * 20);
+  });
+
+  async function orderAgainstAce(projectId: string, nature: ACENature, category: "labour" | "civil", rate: number, aceQuantity: number) {
+    const ace = await aceAdapter.create(
+      { projectId, category, nature, itemDescription: `Test ${nature} item`, uom: "nos", rate, quantity: aceQuantity },
+      { id: "test", name: "Test" },
+    );
+    const created = await requisitionsAdapter.create(
+      { projectId, lines: [{ source: "predefined", aceItemId: ace.id, description: ace.itemDescription, uom: "nos", quantity: 500 }] },
+      TEST_ACTOR,
+    );
+    await requisitionsAdapter.submit(created.id, TEST_ACTOR);
+    const approved = await requisitionsAdapter.decide(created.id, "approved", TEST_ACTOR);
+    const rfq = await createFinalizedRFQ({ vendorId: "vendor_1", rate: 100, requisition: approved });
+    const po = await purchaseOrdersAdapter.create({ rfqId: rfq.id, vendorId: "vendor_1" }, TEST_ACTOR);
+    await purchaseOrdersAdapter.submit(po.id, TEST_ACTOR);
+    await purchaseOrdersAdapter.decideLevel1(po.id, "approved", TEST_ACTOR);
+    return po;
+  }
+
+  it("counts an unfinished SERVICE order as ordered-but-not-completed, and takes (A) from the full ACE when there is no budget row", async () => {
+    const projectId = `proj_test_ctc_service_${Math.random().toString(36).slice(2, 8)}`;
+    await orderAgainstAce(projectId, "service", "labour", 100, 1000); // ACE full = 100 × 1000 = 1,00,000; ordered 500 × 100 = 50,000
+    const summary = await costToCompleteAdapter.getSummary(projectId);
+    const row = summary.rows.find((r) => r.category === "labour");
+    expect(row?.originalEstimate).toBe(100_000);
+    expect(row?.originalEstimateSource).toBe("accepted_cost_estimate");
+    expect(row?.orderedServiceTotal).toBe(50_000);
+    expect(row?.orderedNotCompleted).toBe(50_000);
+    expect(row?.balanceToBeOrdered).toBe(50_000); // 1,00,000 − 0 completed − 50,000 in progress
+    expect(row?.balanceToComplete).toBe(100_000);
+    expect(row?.totalEstimatedValue).toBe(100_000);
+    expect(row?.variance).toBe(0);
+  });
+
+  it("does NOT count an unreceived SUPPLY order as ordered-but-not-completed — it stays in the balance still to procure", async () => {
+    const projectId = `proj_test_ctc_supply_${Math.random().toString(36).slice(2, 8)}`;
+    await orderAgainstAce(projectId, "supply", "civil", 100, 1000); // ACE full 1,00,000; ordered 50,000 but nothing received/invoiced
+    const summary = await costToCompleteAdapter.getSummary(projectId);
+    const row = summary.rows.find((r) => r.category === "civil");
+    expect(row?.originalEstimate).toBe(100_000);
+    expect(row?.orderedTotal).toBe(50_000);
+    expect(row?.orderedServiceTotal).toBe(0);
+    expect(row?.orderedNotCompleted).toBe(0);
+    expect(row?.balanceToBeOrdered).toBe(100_000);
+    expect(row?.totalEstimatedValue).toBe(100_000); // forecast stays on the estimate — the order is not lost
+  });
+
+  it("uses the Project Cost Accounting budget as (A) when one exists, so both screens agree", async () => {
+    const projectId = `proj_test_ctc_budget_${Math.random().toString(36).slice(2, 8)}`;
+    await orderAgainstAce(projectId, "supply", "civil", 100, 1000); // ACE full would be 1,00,000
+    await costAdapter.create({ projectId, category: "civil", budgetAmount: 900_000, actualAmount: 0 }, { id: "test", name: "Test" });
+    const summary = await costToCompleteAdapter.getSummary(projectId);
+    const row = summary.rows.find((r) => r.category === "civil");
+    expect(row?.originalEstimate).toBe(900_000);
+    expect(row?.originalEstimateSource).toBe("cost_entry_budget");
+    expect(summary.totalOriginalEstimate).toBe(900_000);
+  });
+  it("a Purchase Order built from a comparison of two requisitions flows into the same category row (OPEN_QUESTIONS #105)", async () => {
+    const projectId = `proj_test_ctc_multi_${Math.random().toString(36).slice(2, 8)}`;
+    const ace = await aceAdapter.create(
+      { projectId, category: "labour", nature: "service", itemDescription: "Test service item", uom: "nos", rate: 100, quantity: 1000 },
+      { id: "test", name: "Test" },
+    );
+    const approve = async (quantity: number) => {
+      const created = await requisitionsAdapter.create(
+        { projectId, lines: [{ source: "predefined", aceItemId: ace.id, description: ace.itemDescription, uom: "nos", quantity }] },
+        TEST_ACTOR,
+      );
+      await requisitionsAdapter.submit(created.id, TEST_ACTOR);
+      return requisitionsAdapter.decide(created.id, "approved", TEST_ACTOR);
+    };
+    const reqA = await approve(200);
+    const reqB = await approve(300);
+    const rfq = await rfqAdapter.create({ requisitionIds: [reqA.id, reqB.id] }, TEST_ACTOR);
+    for (const line of await rfqAdapter.listLines(rfq.id)) {
+      await rfqAdapter.setVendorQuote(rfq.id, line.id, "vendor_1", 100, TEST_ACTOR);
+      await rfqAdapter.selectVendor(rfq.id, line.id, "vendor_1", TEST_ACTOR);
+    }
+    await rfqAdapter.finalize(rfq.id, TEST_ACTOR);
+    const po = await purchaseOrdersAdapter.create({ rfqId: rfq.id, vendorId: "vendor_1" }, TEST_ACTOR);
+    await purchaseOrdersAdapter.submit(po.id, TEST_ACTOR);
+    await purchaseOrdersAdapter.decideLevel1(po.id, "approved", TEST_ACTOR);
+
+    const summary = await costToCompleteAdapter.getSummary(projectId);
+    const row = summary.rows.find((r) => r.category === "labour");
+    expect(summary.unallocatedOrderedTotal).toBe(0);
+    expect(row?.orderedServiceTotal).toBe((200 + 300) * 100); // both requisitions' items traced to the ACE category
+    expect(row?.originalEstimate).toBe(100_000);
   });
 });

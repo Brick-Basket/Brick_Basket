@@ -1,4 +1,5 @@
 import { persisted } from "@/lib/api/adapters/persisted-state";
+import { getRfqRequisitionIds, isLineFinalized } from "@/lib/utils/rfq-lines";
 import type { CreateRFQInput, RFQ, RFQLine, RFQStatus, RFQVendorQuote, UpdateRFQInput } from "@/types/domain/rfq";
 import { mockRFQs } from "@/data/mock/rfqs";
 import { mockRFQLines } from "@/data/mock/rfq-lines";
@@ -42,7 +43,7 @@ export interface RFQListParams {
   search?: string;
   projectId?: string;
   status?: RFQStatus;
-  /** Backs the "already has an RFQ?" check used by the Requisition detail page and the New RFQ form. */
+  /** Comparisons that draw at least one item from this requisition (OPEN_QUESTIONS #105). */
   requisitionId?: string;
   sortBy?: "createdAt" | "updatedAt" | "status" | "rfqNumber";
   sortDir?: "asc" | "desc";
@@ -57,12 +58,27 @@ export interface RFQListResult {
   pageSize: number;
 }
 
+/** One requisition item that is already part of a quote comparison. */
+export interface RFQItemClaim {
+  materialRequirementId: string;
+  requisitionId: string;
+  rfqId: string;
+  rfqNumber: string;
+}
+
 export interface RFQAdapter {
   list(params?: RFQListParams): Promise<RFQListResult>;
   get(id: string): Promise<RFQ | null>;
   listLines(rfqId: string): Promise<RFQLine[]>;
   listVendorQuotes(rfqId: string): Promise<RFQVendorQuote[]>;
   create(input: CreateRFQInput, actor: RFQActor): Promise<RFQ>;
+  /**
+   * OPEN_QUESTIONS #105 — which requisition items already sit in a quote
+   * comparison (and which one). An item can be in only one comparison; the
+   * New Quote Comparison form greys these out and the Requisition screen
+   * shows them as covered.
+   */
+  listClaims(): Promise<RFQItemClaim[]>;
   update(id: string, patch: UpdateRFQInput, actor: RFQActor): Promise<RFQ>;
   /**
    * `file` — Document 2 correction: optional vendor offer/quotation
@@ -84,7 +100,14 @@ export interface RFQAdapter {
   ): Promise<RFQVendorQuote>;
   removeVendorQuote(rfqId: string, lineId: string, vendorId: string, actor: RFQActor): Promise<void>;
   selectVendor(rfqId: string, lineId: string, vendorId: string | null, actor: RFQActor): Promise<RFQLine>;
-  finalize(rfqId: string, actor: RFQActor): Promise<RFQ>;
+  /**
+   * Locks lines in so they can become Purchase Orders. `lineIds` omitted =
+   * every line still open (each must have a selected vendor). `lineIds`
+   * given = only those lines — the rest stay open for quotes. The RFQ becomes
+   * `partially_finalized` until the last open line is finalized, then
+   * `finalized` (OPEN_QUESTIONS #104).
+   */
+  finalize(rfqId: string, actor: RFQActor, lineIds?: string[]): Promise<RFQ>;
   /**
    * Mock-only convenience: a synchronous, in-memory object URL for a
    * vendor's offer/quotation attached during this session (via the
@@ -128,7 +151,7 @@ class MockRFQAdapter implements RFQAdapter {
 
     if (params.projectId) items = items.filter((r) => r.projectId === params.projectId);
     if (params.status) items = items.filter((r) => r.status === params.status);
-    if (params.requisitionId) items = items.filter((r) => r.requisitionId === params.requisitionId);
+    if (params.requisitionId) items = items.filter((r) => getRfqRequisitionIds(r).includes(params.requisitionId as string));
     if (params.search) {
       const q = params.search.trim().toLowerCase();
       items = items.filter((r) => r.rfqNumber.toLowerCase().includes(q));
@@ -166,23 +189,76 @@ class MockRFQAdapter implements RFQAdapter {
     return this.quotes.filter((q) => lineIds.has(q.rfqLineId));
   }
 
+  async listClaims(): Promise<RFQItemClaim[]> {
+    await delay(150);
+    const rfqById = new Map(this.rfqs.map((r) => [r.id, r]));
+    const claims: RFQItemClaim[] = [];
+    for (const line of this.lines) {
+      const rfq = rfqById.get(line.rfqId);
+      if (!rfq) continue;
+      claims.push({
+        materialRequirementId: line.materialRequirementId,
+        requisitionId: line.requisitionId ?? rfq.requisitionId,
+        rfqId: rfq.id,
+        rfqNumber: rfq.rfqNumber,
+      });
+    }
+    return claims;
+  }
+
   async create(input: CreateRFQInput, actor: RFQActor): Promise<RFQ> {
     await delay(500);
-    const requisition = await requisitionsAdapter.get(input.requisitionId);
-    if (!requisition) throw new Error("Requisition not found.");
-    if (requisition.status !== "approved") {
-      throw new Error("Only an approved requisition can be sent to RFQ.");
+    const requisitionIds = Array.from(new Set(input.requisitionIds?.length ? input.requisitionIds : input.requisitionId ? [input.requisitionId] : []));
+    if (requisitionIds.length === 0) throw new Error("Choose at least one requisition.");
+
+    // OPEN_QUESTIONS #105 — items from several approved requisitions, one project.
+    const requisitions = [];
+    for (const id of requisitionIds) {
+      const requisition = await requisitionsAdapter.get(id);
+      if (!requisition) throw new Error("Requisition not found.");
+      if (requisition.status !== "approved") {
+        throw new Error("Only an approved requisition can be sent to Quote Comparison.");
+      }
+      requisitions.push(requisition);
     }
-    if (this.rfqs.some((r) => r.requisitionId === input.requisitionId)) {
-      throw new Error("This requisition already has an RFQ.");
+    const first = requisitions[0];
+    if (!first) throw new Error("Choose at least one requisition.");
+    const projectId = first.projectId;
+    if (requisitions.some((r) => r.projectId !== projectId)) {
+      throw new Error("A quote comparison can only combine requisitions of the same project.");
     }
+
+    const claimedIds = new Set(this.lines.map((l) => l.materialRequirementId));
+    const wanted = input.materialRequirementIds ? new Set(input.materialRequirementIds) : null;
+    const picked: { requisitionId: string; line: Awaited<ReturnType<typeof requisitionsAdapter.listLines>>[number] }[] = [];
+    for (const requisition of requisitions) {
+      const materialLines = await requisitionsAdapter.listLines(requisition.id);
+      for (const ml of materialLines) {
+        if (wanted && !wanted.has(ml.id)) continue;
+        if (claimedIds.has(ml.id)) {
+          if (wanted) throw new Error("One of the chosen items is already in another quote comparison.");
+          continue;
+        }
+        picked.push({ requisitionId: requisition.id, line: ml });
+      }
+    }
+    if (wanted && picked.length !== wanted.size) {
+      throw new Error("One of the chosen items does not belong to the selected requisitions.");
+    }
+    if (picked.length === 0) {
+      throw new Error("Every item of this requisition is already in a quote comparison.");
+    }
+
+    // The comparison draws from exactly the requisitions that contributed an item.
+    const usedRequisitionIds = requisitionIds.filter((id) => picked.some((p) => p.requisitionId === id));
 
     const now = new Date().toISOString();
     const rfq: RFQ = {
       id: `rfq_${Math.random().toString(36).slice(2, 10)}`,
       rfqNumber: `BB-RFQ-${new Date().getFullYear()}-${String(this.rfqs.length + 1).padStart(3, "0")}`,
-      requisitionId: input.requisitionId,
-      projectId: requisition.projectId,
+      requisitionId: usedRequisitionIds[0] ?? first.id,
+      requisitionIds: usedRequisitionIds,
+      projectId,
       status: "draft",
       taxPercent: input.taxPercent ?? 18,
       preparedBy: actor.id,
@@ -193,9 +269,8 @@ class MockRFQAdapter implements RFQAdapter {
     };
     this.rfqs = [rfq, ...this.rfqs];
 
-    const materialLines = await requisitionsAdapter.listLines(input.requisitionId);
     const newLines: RFQLine[] = await Promise.all(
-      materialLines.map(async (ml) => {
+      picked.map(async ({ requisitionId, line: ml }) => {
         let aceRate: number | null = null;
         if (ml.source === "predefined" && ml.aceItemId) {
           const aceItem = await aceAdapter.get(ml.aceItemId);
@@ -205,6 +280,7 @@ class MockRFQAdapter implements RFQAdapter {
           id: `rfql_${Math.random().toString(36).slice(2, 10)}`,
           rfqId: rfq.id,
           materialRequirementId: ml.id,
+          requisitionId,
           description: ml.description,
           uom: ml.uom,
           quantity: ml.quantity,
@@ -223,7 +299,7 @@ class MockRFQAdapter implements RFQAdapter {
     await delay(300);
     const rfq = this.mustFind(id);
     if (rfq.status !== "draft") {
-      throw new Error("Only a draft RFQ (still in comparison) can be edited.");
+      throw new Error("Only a draft quote comparison (still open) can be edited.");
     }
     const updated: RFQ = {
       ...rfq,
@@ -256,10 +332,8 @@ class MockRFQAdapter implements RFQAdapter {
   ): Promise<RFQVendorQuote> {
     await delay(350);
     const rfq = this.mustFind(rfqId);
-    if (rfq.status !== "draft") {
-      throw new Error("Vendor quotes can only be entered while the RFQ is still in comparison.");
-    }
     const line = this.mustFindLine(rfqId, lineId);
+    this.assertLineOpen(rfq, line, "Vendor quotes can only be entered while this item is still open.");
     const lineQuotes = this.quotes.filter((q) => q.rfqLineId === line.id);
     const existing = lineQuotes.find((q) => q.vendorId === vendorId);
     const distinctVendorCount = new Set(lineQuotes.map((q) => q.vendorId)).size;
@@ -300,10 +374,8 @@ class MockRFQAdapter implements RFQAdapter {
   async removeVendorQuote(rfqId: string, lineId: string, vendorId: string, _actor: RFQActor): Promise<void> {
     await delay(300);
     const rfq = this.mustFind(rfqId);
-    if (rfq.status !== "draft") {
-      throw new Error("Vendor quotes can only be changed while the RFQ is still in comparison.");
-    }
     const line = this.mustFindLine(rfqId, lineId);
+    this.assertLineOpen(rfq, line, "Vendor quotes can only be changed while this item is still open.");
     this.quotes = this.quotes.filter((q) => !(q.rfqLineId === line.id && q.vendorId === vendorId));
     if (line.selectedVendorId === vendorId) {
       this.lines = this.lines.map((l) => (l.id === line.id ? { ...l, selectedVendorId: null } : l));
@@ -313,10 +385,8 @@ class MockRFQAdapter implements RFQAdapter {
   async selectVendor(rfqId: string, lineId: string, vendorId: string | null, _actor: RFQActor): Promise<RFQLine> {
     await delay(300);
     const rfq = this.mustFind(rfqId);
-    if (rfq.status !== "draft") {
-      throw new Error("Vendor selection can only change while the RFQ is still in comparison.");
-    }
     const line = this.mustFindLine(rfqId, lineId);
+    this.assertLineOpen(rfq, line, "Vendor selection can only change while this item is still open.");
     if (vendorId !== null && !this.quotes.some((q) => q.rfqLineId === line.id && q.vendorId === vendorId)) {
       throw new Error("Select a vendor that has quoted this line.");
     }
@@ -325,22 +395,36 @@ class MockRFQAdapter implements RFQAdapter {
     return updated;
   }
 
-  async finalize(rfqId: string, _actor: RFQActor): Promise<RFQ> {
+  async finalize(rfqId: string, _actor: RFQActor, lineIds?: string[]): Promise<RFQ> {
     await delay(450);
     const rfq = this.mustFind(rfqId);
-    if (rfq.status !== "draft") {
-      throw new Error("This RFQ has already been finalized.");
+    if (rfq.status === "finalized") {
+      throw new Error("This Quote Comparison has already been finalized.");
     }
-    const lines = this.lines.filter((l) => l.rfqId === rfqId);
-    if (lines.length === 0) {
-      throw new Error("This RFQ has no comparison lines to finalize.");
+    const allLines = this.lines.filter((l) => l.rfqId === rfqId);
+    if (allLines.length === 0) {
+      throw new Error("This Quote Comparison has no comparison lines to finalize.");
     }
-    if (lines.some((l) => !l.selectedVendorId)) {
-      throw new Error("Select a vendor for every line before finalizing.");
+    const openLines = allLines.filter((l) => !isLineFinalized(rfq, l));
+    const targets = lineIds ? openLines.filter((l) => lineIds.includes(l.id)) : openLines;
+    if (lineIds && (lineIds.length === 0 || targets.length !== new Set(lineIds).size)) {
+      throw new Error("Choose at least one open item to finalize.");
     }
-    const updated: RFQ = { ...rfq, status: "finalized", finalizedAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+    if (targets.some((l) => !l.selectedVendorId)) {
+      throw new Error(lineIds ? "Select a vendor for every item you are finalizing." : "Select a vendor for every line before finalizing.");
+    }
+    const now = new Date().toISOString();
+    const targetIds = new Set(targets.map((l) => l.id));
+    this.lines = this.lines.map((l) => (targetIds.has(l.id) ? { ...l, finalizedAt: now } : l));
+    const allDone = openLines.every((l) => targetIds.has(l.id));
+    const updated: RFQ = { ...rfq, status: allDone ? "finalized" : "partially_finalized", finalizedAt: now, updatedAt: now };
     this.replace(updated);
     return updated;
+  }
+
+  /** Items already finalized are locked — their quotes and vendor choice no longer change. */
+  private assertLineOpen(rfq: RFQ, line: RFQLine, message: string) {
+    if (isLineFinalized(rfq, line)) throw new Error(message);
   }
 
   getQuotePreviewUrl(quoteId: string): string | null {
@@ -349,13 +433,13 @@ class MockRFQAdapter implements RFQAdapter {
 
   private mustFind(id: string): RFQ {
     const rfq = this.rfqs.find((r) => r.id === id);
-    if (!rfq) throw new Error("RFQ not found.");
+    if (!rfq) throw new Error("Quote Comparison not found.");
     return rfq;
   }
 
   private mustFindLine(rfqId: string, lineId: string): RFQLine {
     const line = this.lines.find((l) => l.id === lineId && l.rfqId === rfqId);
-    if (!line) throw new Error("RFQ line not found.");
+    if (!line) throw new Error("Quote Comparison line not found.");
     return line;
   }
 

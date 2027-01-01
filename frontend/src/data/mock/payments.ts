@@ -36,7 +36,7 @@ export const mockPayments: Payment[] = [
     projectId: "proj_modern_residence",
     invoiceId: "inv_2",
     vendorId: "vendor_5",
-    amount: 210_000,
+    amount: 247_800,
     paymentDate: "2026-08-10",
     mode: "cheque",
     referenceNumber: "CHQ-004521",

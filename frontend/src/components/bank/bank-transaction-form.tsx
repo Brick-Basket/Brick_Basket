@@ -16,14 +16,17 @@ import { useCreateBankTransaction, useUpdateBankTransaction } from "@/hooks/use-
 import { usePayments } from "@/hooks/use-payments";
 import { useProjects } from "@/hooks/use-projects";
 import { useProjectContext } from "@/components/providers/project-provider";
-import { formatINR } from "@/lib/utils/format";
-import type { BankTransaction } from "@/types/domain/bank-transaction";
+import { formatINR, todayLocalIso } from "@/lib/utils/format";
+import type { BankCashDirection, BankTransaction } from "@/types/domain/bank-transaction";
 
 const bankFormSchema = z.object({
   paymentId: z.string().optional(),
-  partyOrVendorCode: z.string().min(1, "Add a party/vendor code"),
+  direction: z.enum(["paid", "received"]),
+  mode: z.enum(["bank", "cash"]),
+  transactionDate: z.string().min(1, "Pick the transaction date"),
+  partyOrVendorCode: z.string().min(1, "Add a party, customer or vendor code"),
   paymentAmount: z.coerce.number().nonnegative("Amount can't be negative"),
-  invoiceNumber: z.string().min(1, "Add an invoice number"),
+  invoiceNumber: z.string().min(1, "Add an invoice number or reference"),
   accountNumber: z.string().optional(),
   utrNumber: z.string().optional(),
   projectId: z.string().min(1, "Select a project"),
@@ -69,11 +72,15 @@ export function BankTransactionForm({
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<BankFormValues>({
     resolver: zodResolver(bankFormSchema),
     defaultValues: {
       paymentId: transaction?.paymentId ?? "",
+      direction: transaction?.direction ?? "paid",
+      mode: transaction?.mode ?? "bank",
+      transactionDate: transaction?.transactionDate ?? todayLocalIso(),
       partyOrVendorCode: transaction?.partyOrVendorCode ?? "",
       paymentAmount: transaction?.paymentAmount ?? 0,
       invoiceNumber: transaction?.invoiceNumber ?? "",
@@ -92,11 +99,25 @@ export function BankTransactionForm({
     },
   });
 
+  // A linked Payment decides the direction (its row is replaced by this entry); otherwise the Type select does.
+  const watchedPaymentId = watch("paymentId");
+  const watchedDirection = watch("direction");
+  const linkedPayment = (paymentResult?.items ?? []).find((p) => p.id === watchedPaymentId);
+  const effectiveDirection: BankCashDirection = linkedPayment
+    ? linkedPayment.direction === "receipt"
+      ? "received"
+      : "paid"
+    : watchedDirection;
+  const isReceived = effectiveDirection === "received";
+
   const onSubmit = async (values: BankFormValues) => {
     if (!session) return;
     const actor = { id: session.user.id, name: session.user.name };
     const input = {
       paymentId: values.paymentId || undefined,
+      direction: effectiveDirection,
+      mode: values.mode,
+      transactionDate: values.transactionDate,
       partyOrVendorCode: values.partyOrVendorCode,
       paymentAmount: values.paymentAmount,
       invoiceNumber: values.invoiceNumber,
@@ -130,7 +151,7 @@ export function BankTransactionForm({
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
-      <FormField label="Linked Payment (optional)" htmlFor="bank-payment" hint="Only when this entry corresponds to a modeled Payment.">
+      <FormField label="Linked Payment (optional)" htmlFor="bank-payment" hint="Only when this entry corresponds to a payment already recorded in Payments & Receipts — it then replaces that payment's row so nothing is counted twice.">
         <Select id="bank-payment" {...register("paymentId")}>
           <option value="">No linked Payment</option>
           {(paymentResult?.items ?? []).map((p) => (
@@ -141,17 +162,45 @@ export function BankTransactionForm({
         </Select>
       </FormField>
 
+      <FormField
+        label="Type"
+        htmlFor="bank-direction"
+        required
+        hint={linkedPayment ? "Follows the linked payment." : "Money received can be a refund, interest, a materials sale, or an advance before a contract is accepted. Customer receipts against a contract are better recorded in Payments & Receipts."}
+      >
+        {linkedPayment ? (
+          <Input id="bank-direction" readOnly value={isReceived ? "Money received" : "Money paid out"} />
+        ) : (
+          <Select id="bank-direction" {...register("direction")}>
+            <option value="paid">Money paid out</option>
+            <option value="received">Money received</option>
+          </Select>
+        )}
+      </FormField>
+
       <div className="grid gap-4 sm:grid-cols-2">
-        <FormField label="Party/Vendor Code" htmlFor="bank-party" required error={errors.partyOrVendorCode?.message}>
+        <FormField label={isReceived ? "Received Through" : "Paid Through"} htmlFor="bank-mode" required hint="Bank for transfers/cheques/UPI, Cash for cash.">
+          <Select id="bank-mode" {...register("mode")}>
+            <option value="bank">Bank</option>
+            <option value="cash">Cash</option>
+          </Select>
+        </FormField>
+        <FormField label="Transaction Date" htmlFor="bank-date" required error={errors.transactionDate?.message}>
+          <Input id="bank-date" type="date" invalid={!!errors.transactionDate} {...register("transactionDate")} />
+        </FormField>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField label={isReceived ? "Received From (customer or party)" : "Party/Vendor Code"} htmlFor="bank-party" required error={errors.partyOrVendorCode?.message}>
           <Input id="bank-party" invalid={!!errors.partyOrVendorCode} {...register("partyOrVendorCode")} />
         </FormField>
-        <FormField label="Payment Amount (₹)" htmlFor="bank-amount" required error={errors.paymentAmount?.message}>
+        <FormField label={isReceived ? "Amount Received (₹)" : "Payment Amount (₹)"} htmlFor="bank-amount" required error={errors.paymentAmount?.message}>
           <Input id="bank-amount" type="number" step="any" invalid={!!errors.paymentAmount} {...register("paymentAmount")} />
         </FormField>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <FormField label="Invoice Number" htmlFor="bank-invoice-number" required error={errors.invoiceNumber?.message}>
+        <FormField label={isReceived ? "Reference (receipt, cheque or note)" : "Invoice Number"} htmlFor="bank-invoice-number" required error={errors.invoiceNumber?.message}>
           <Input id="bank-invoice-number" invalid={!!errors.invoiceNumber} {...register("invoiceNumber")} />
         </FormField>
         <FormField label="Account Number (optional)" htmlFor="bank-account">

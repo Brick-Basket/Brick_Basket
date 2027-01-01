@@ -474,7 +474,9 @@ Response `200`: `RFQLine[]`.
 
 Response `200`: `RFQVendorQuote[]` — the frontend groups these by `rfqLineId` client-side to build the comparison table.
 
-### `POST /api/rfqs` — create from an approved requisition — `rfq:compare`
+### `POST /api/rfqs` — create from items of one or more approved requisitions — `rfq:compare`
+
+**Updated 30 Dec 2026 (OPEN_QUESTIONS #105):** body is now `{ requisitionIds: string[], materialRequirementIds?: string[], taxPercent? }` (legacy `{ requisitionId }` = all of that requisition's items not yet compared). Every requisition must be `approved` and belong to the **same project** (`422` otherwise); every chosen item must belong to one of them and not already be in another comparison (`409`). The response `RFQ` carries `requisitionIds`; each line carries `requisitionId`. Add `GET /api/rfqs/claims` (or a `claimedBy` field on requisition lines) so the UI can grey out compared items. The original description below still applies except for the one-RFQ-per-requisition rule, which no longer exists.
 
 Request body (frontend type: `CreateRFQInput`): `{ requisitionId, taxPercent? }` (`taxPercent` defaults to `18` when omitted — a demo GST rate, not an owner-confirmed default). Valid only when the requisition's `status === "approved"` and it doesn't already have an RFQ (`409` otherwise). Backend responsibility: assigns `id`, `rfqNumber` (display reference), both timestamps, and builds `RFQLine[]` from the requisition's `MaterialRequirement[]`, snapshotting each predefined line's `ACEItem.rate`.
 
@@ -1065,7 +1067,7 @@ Query params (frontend type: `BankTransactionListParams`), all optional:
 | `search` | string | matches `partyOrVendorCode` or `invoiceNumber`, case-insensitive |
 | `projectId` | string | exact match |
 | `yearOfExecution` | string | exact match |
-| `sortBy` | `"createdAt" \| "paymentAmount" \| "yearOfExecution"` | default `createdAt` |
+| `sortBy` | `"createdAt" \| "paymentAmount" \| "yearOfExecution" \| "transactionDate"` | default `createdAt` |
 | `sortDir` | `"asc" \| "desc"` | default `desc` |
 | `page` / `pageSize` | number | default `1` / `10` |
 
@@ -1077,7 +1079,7 @@ Response `200`: a single `BankTransaction`. `404` if not found.
 
 #### `POST /api/bank-transactions` — create — `finance:write`
 
-Request body (frontend type: `CreateBankTransactionInput`): every field of `BankTransaction` except `id`/`createdAt`/`updatedAt`, i.e. `{ paymentId?, partyOrVendorCode, paymentAmount, invoiceNumber, accountNumber?, utrNumber?, projectId, yearOfExecution, state, city, taxAmount, tdsDetails?, gstin?, taxComponent?, itcApplicable, notes? }`. Backend responsibility: when `paymentId` is provided, rejects with `422` if that `Payment` doesn't exist; assigns `id`, both timestamps.
+Request body (frontend type: `CreateBankTransactionInput`): every field of `BankTransaction` except `id`/`createdAt`/`updatedAt`, i.e. `{ paymentId?, mode ("bank"|"cash"), direction ("paid"|"received"; when paymentId is given it must match that Payment: receipt → received, payment → paid, otherwise 422; see OPEN_QUESTIONS #107), transactionDate, partyOrVendorCode, paymentAmount, invoiceNumber, accountNumber?, utrNumber?, projectId, yearOfExecution, state, city, taxAmount, tdsDetails?, gstin?, taxComponent?, itcApplicable, notes? }`. Backend responsibility: when `paymentId` is provided, rejects with `422` if that `Payment` doesn't exist; assigns `id`, both timestamps.
 
 Response `201`: the created `BankTransaction`.
 
@@ -1088,6 +1090,16 @@ Request body (frontend type: `UpdateBankTransactionInput`): any subset of the sa
 Response `200`: the updated `BankTransaction`.
 
 Errors (all BankTransaction endpoints): `401` unauthenticated, `403` missing permission, `404` unknown entry or (when `paymentId` given) unknown payment, `422` validation.
+
+#### Bank & Cash ledger and cash balance (added 30 Dec 2026)
+
+`GET /api/bank-cash/ledger` — `finance:read` — merged list of manual entries and linked Payments & Receipts. Until this exists the frontend merges client-side from `GET /api/bank-transactions`, `GET /api/payments`, vendors, customers and invoices (`loadBankCashLedger`). Row shape: `{ id, source: "linked"|"manual", direction: "received"|"paid", mode: "bank"|"cash", date, party, reference, amount, projectId, yearOfExecution, state?, city?, taxAmount?, itcApplicable?, paymentId? }`. Rules: a `Payment` with `direction: "receipt"` is **received**, `"payment"` is **paid**; `Payment.mode` `cash` → cash, everything else → bank; a `BankTransaction` takes its own `direction` (`"paid"` or `"received"`; a record with no direction is read as paid) and, when it carries a `paymentId`, replaces that Payment's row. Optional query params the backend may add: `direction`, `mode`, `projectId`, `search`.
+
+`GET /api/bank-cash/overview` — `finance:read` — `{ cashBalance, bankBalance, totalReceipts, totalPayments, availableFunds, todayReceived, todayPaid }` (company-wide; formulas in DATA_MODELS.md → Bank & Cash ledger). Computed client-side today.
+
+`GET /api/cash-balance-entries` — `finance:read` — `CashBalanceEntry[]`, newest date first.
+
+`POST /api/cash-balance-entries` — `finance:write` — body `{ date, amount, source, notes? }`; `422` if `amount <= 0`, `source` empty or `date` missing; assigns `id`, `createdBy*`, `createdAt`. Response `201`: the created entry. No edit/delete endpoint (additions are an audit trail).
 
 Permissions (all three entities above): `finance:read`/`finance:write` were already defined in Part 3 and were already correctly assigned (`admin`/`finance` both; `customer` read-only, used by `/dashboard/payments`) — **no permission changes were needed for this part.**
 

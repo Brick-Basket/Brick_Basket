@@ -10,6 +10,13 @@ for (const group of [...ADMIN_NAV, ...PORTAL_NAV]) {
   for (const item of group.items) LABEL_BY_HREF.set(item.href, item.label);
 }
 
+/**
+ * Sidebar group folders that have no page of their own (e.g. "Supply Chain"
+ * only groups Requisitions / Quote Comparison / PO). Their breadcrumb is plain
+ * text — linking it led to a "Page not found" screen.
+ */
+const GROUP_ONLY_HREFS = new Set(["/admin/supply-chain", "/admin/stores", "/admin/finance", "/admin/project-management"]);
+
 function humanize(segment: string) {
   return segment
     .split("-")
@@ -41,6 +48,8 @@ export function Breadcrumbs({ rootHref, rootLabel }: { rootHref: string; rootLab
               <span className="font-medium text-ink" aria-current="page">
                 {crumb.label}
               </span>
+            ) : GROUP_ONLY_HREFS.has(crumb.href) ? (
+              <span>{crumb.label}</span>
             ) : (
               <Link href={crumb.href} className="hover:text-brand-red">
                 {crumb.label}

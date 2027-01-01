@@ -1,14 +1,13 @@
 import type { ContractCategory } from "@/types/domain/contract";
 import type { CostToCompleteRow, CostToCompleteSummary } from "@/types/domain/cost-to-complete";
 import type { PurchaseOrderStatus } from "@/types/domain/purchase-order";
-import type { PurchaseRequisitionStatus } from "@/types/domain/requisition";
 import { costAdapter } from "@/lib/api/adapters/cost-adapter";
 import { aceAdapter } from "@/lib/api/adapters/ace-adapter";
 import { purchaseOrdersAdapter } from "@/lib/api/adapters/purchase-orders-adapter";
 import { rfqAdapter } from "@/lib/api/adapters/rfq-adapter";
-import { requisitionsAdapter } from "@/lib/api/adapters/requisitions-adapter";
 import { paymentAdapter } from "@/lib/api/adapters/payments-adapter";
 import { invoiceAdapter } from "@/lib/api/adapters/invoices-adapter";
+import { getAceNature } from "@/components/ace/ace-nature";
 
 /**
  * Adapter boundary for the Cost-to-Complete report (Part 18, §8G). There
@@ -29,12 +28,15 @@ import { invoiceAdapter } from "@/lib/api/adapters/invoices-adapter";
  * behind each source, and `docs/OPEN_QUESTIONS.md` #39 for the full list
  * of frontend decisions this required:**
  *
- * 1. `originalEstimate` (A) = Σ(`ACEItem.rate` × `MaterialRequirement.quantity`) for every
- *    `source: "predefined"` line on a non-rejected requisition for this project, traced to
- *    a category via `MaterialRequirement.aceItemId` → `ACEItem.category` (spec-review
- *    correction — a genuine ACE trace, replacing a flat `CostEntry.budgetAmount` read).
- *    A category with no such requisition line yet falls back to that project+category's
- *    `CostEntry.budgetAmount` (0 if neither exists) — `originalEstimateSource` records which.
+ * 1. `originalEstimate` (A) = that project+category's `CostEntry.budgetAmount` (Project Cost
+ *    Accounting) when one exists, else Σ(`ACEItem.rate` × `ACEItem.quantity`) over the project's
+ *    full Accepted Cost Estimate for the category, else 0 — `originalEstimateSource` records
+ *    which. (Dec 2026 correction, OPEN_QUESTIONS #39a/#102: the earlier version replaced the
+ *    budget with Σ(ACE rate × *requisitioned* quantity), which counted only what Supply Chain
+ *    had raised so far and made this report disagree with Project Cost Accounting for the same
+ *    project/category — e.g. Finishing ₹55,800 here vs a ₹9,00,000 budget there. The owner's own
+ *    §8G example uses the same figures in both tables — Original Estimate = the Project Cost
+ *    budget, itself ACE-informed — so one source now feeds both screens.)
  * 2. `completedToDate` (B) = Σ every `Invoice` for this project, apportioned to this category
  *    via its source `PurchaseOrder`'s own category mix (reusing the same per-PO breakdown step 3
  *    below computes), when any exists, else that project+category's `CostEntry.actualAmount`
@@ -52,16 +54,17 @@ import { invoiceAdapter } from "@/lib/api/adapters/invoices-adapter";
  *    was `"additional"` (free-entry, no ACE reference) has `aceItemId: null` and
  *    cannot be traced — its amount is added to `unallocatedOrderedTotal` instead of
  *    any category row.
- * 4. `orderedNotCompleted` (part of C) = `max(0, orderedTotal − completedToDate)` —
- *    the portion of what's been ordered that isn't yet reflected in actual spend.
- * 5. `balanceToBeOrdered` (part of C) = `max(0, originalEstimate − max(completedToDate, orderedTotal))` —
- *    whichever of "already spent" or "already ordered" is larger already accounts
- *    for part of the original estimate; the rest of the estimate is what's left to
- *    order. (Computing this as `A − orderedTotal` alone, ignoring `completedToDate`,
- *    would double-count categories where real spend already exceeds what this
- *    build can trace through the ACE/RFQ/PO chain — most `actual` spend in this
- *    mock dataset has no traced PO at all, since `PurchaseOrderLineItem` only
- *    carries a category via an *optional* ACE link two hops away.)
+ * 4. `orderedNotCompleted` (part of C) = `max(0, orderedServiceTotal − completedServiceToDate)` —
+ *    owner §8G(c)(1): "ordered but yet to be completed … applicable to only service &
+ *    composite works & not applicable to supply components". Only PO lines whose ACE item is
+ *    a **Service** (`getAceNature`: explicit `nature`, else Labour/Consultancy default) count,
+ *    and only against the service share of invoiced work. A supply order not yet received is
+ *    not "completed work in progress" — it stays inside the balance still to procure below.
+ *    (Dec 2026 correction, OPEN_QUESTIONS #102; previously every category was treated alike.)
+ * 5. `balanceToBeOrdered` (part of C) = `max(0, originalEstimate − completedToDate − orderedNotCompleted)` —
+ *    what is left of the estimate once spend and in-progress service orders are covered:
+ *    balance material to procure (supply, whether or not an order has been placed but not
+ *    yet received) plus service not yet ordered — owner §8G(c)(2).
  * 6. `balanceToComplete` (C) = `orderedNotCompleted + balanceToBeOrdered`.
  * 7. `totalEstimatedValue` (D) = `completedToDate + balanceToComplete`, exactly the
  *    owner's own `D = B + C`.
@@ -70,12 +73,10 @@ import { invoiceAdapter } from "@/lib/api/adapters/invoices-adapter";
  *    this formula gracefully reduces to exactly that variance whenever a category
  *    has no traceable PO activity, which is the common case in this dataset.
  *
- * The owner's explicit "ordered/composite works, not supply components" split for
- * `orderedNotCompleted` is **not implemented** — `ContractCategory` (the only
- * category vocabulary this app has) has no confirmed supply-vs-service/composite
- * classification, so splitting by it would be an invented taxonomy. Every category
- * is treated uniformly. Flagged, not silently assumed — see
- * `docs/OPEN_QUESTIONS.md` #39.
+ * The owner's supply-vs-service split for `orderedNotCompleted` now uses the ACE item's
+ * Supply/Service `nature` (added for the dashboard pies, #101). "Composite" works have no
+ * separate value in that field and are treated as Service, matching how the owner groups
+ * them ("service & composite") — flagged in `docs/OPEN_QUESTIONS.md` #102.
  *
  * Backend contract — see docs/API_CONTRACTS.md (Part 18) for full detail:
  *   GET /api/cost-to-complete?projectId=:id — the full computed report for one project
@@ -93,18 +94,14 @@ const ORDERED_PO_STATUSES: PurchaseOrderStatus[] = [
   "issued",
 ];
 
-/** Requisitions counted toward "total material requirement identified for the site" (Original Estimate, A) — everything not rejected, same "past draft that wasn't rejected" spirit as `ORDERED_PO_STATUSES` above. */
-const ESTIMATE_REQUISITION_STATUSES: PurchaseRequisitionStatus[] = ["draft", "submitted", "approved"];
-
 class MockCostToCompleteAdapter implements CostToCompleteAdapter {
   async getSummary(projectId: string): Promise<CostToCompleteSummary> {
     await delay(350);
 
-    const [costResult, aceResult, poResult, requisitionResult] = await Promise.all([
+    const [costResult, aceResult, poResult] = await Promise.all([
       costAdapter.list({ projectId, pageSize: 200 }),
       aceAdapter.list({ projectId, pageSize: 200 }),
       purchaseOrdersAdapter.list({ projectId, pageSize: 200 }),
-      requisitionsAdapter.list({ projectId, pageSize: 200 }),
     ]);
 
     const costByCategory = new Map(costResult.items.map((c) => [c.category, c]));
@@ -132,30 +129,19 @@ class MockCostToCompleteAdapter implements CostToCompleteAdapter {
       return aceItemCache.get(aceItemId) ?? null;
     }
 
-    // Original Estimate (A): Σ(ACE rate × requisitioned quantity) for every
-    // predefined-source requisition line not on a rejected requisition —
-    // the project's actual identified material requirement, priced at its
-    // Accepted Cost Estimate rate. A category with no such line yet has no
-    // entry here and falls back to CostEntry.budgetAmount below.
-    const originalEstimateByCategory = new Map<ContractCategory, number>();
-    const estimableRequisitions = requisitionResult.items.filter((r) => ESTIMATE_REQUISITION_STATUSES.includes(r.status));
-    for (const requisition of estimableRequisitions) {
-      const lines = await requisitionsAdapter.listLines(requisition.id);
-      for (const line of lines) {
-        if (line.source !== "predefined" || !line.aceItemId) continue;
-        const aceItem = await getACEItem(line.aceItemId);
-        if (!aceItem) continue; // referenced ACE item no longer exists — nothing to attribute
-        categories.add(aceItem.category);
-        originalEstimateByCategory.set(
-          aceItem.category,
-          (originalEstimateByCategory.get(aceItem.category) ?? 0) + aceItem.rate * line.quantity,
-        );
-      }
+    // Original Estimate (A), fallback source: the project's full Accepted Cost
+    // Estimate for the category — Σ(ACE rate × ACE quantity). Used only where
+    // Project Cost Accounting has no budget row for the category; see header (1).
+    const aceFullByCategory = new Map<ContractCategory, number>();
+    for (const item of aceResult.items) {
+      aceFullByCategory.set(item.category, (aceFullByCategory.get(item.category) ?? 0) + item.rate * item.quantity);
     }
 
     // Trace every "ordered" PO's line items back to an ACE category.
     const orderedPOs = poResult.items.filter((po) => ORDERED_PO_STATUSES.includes(po.status));
     const orderedByCategory = new Map<ContractCategory, number>();
+    // Service/composite share of the above (owner §8G(c)(1) — supply is excluded).
+    const orderedServiceByCategory = new Map<ContractCategory, number>();
     let unallocatedOrderedTotal = 0;
 
     // Per-PO category breakdown — built alongside orderedByCategory above,
@@ -164,6 +150,7 @@ class MockCostToCompleteAdapter implements CostToCompleteAdapter {
     // has no category field), so attributing a payment means knowing how
     // *that specific PO's* own ordered value splits across categories.
     const poCategoryBreakdown = new Map<string, Map<ContractCategory, number>>();
+    const poServiceBreakdown = new Map<string, Map<ContractCategory, number>>();
     const poTraceableTotal = new Map<string, number>();
 
     // RFQ lines are fetched once per distinct source RFQ, not once per PO,
@@ -180,6 +167,7 @@ class MockCostToCompleteAdapter implements CostToCompleteAdapter {
       const lineItems = await purchaseOrdersAdapter.listLineItems(po.id);
 
       const perPoCategory = new Map<ContractCategory, number>();
+      const perPoService = new Map<ContractCategory, number>();
       let perPoTraceable = 0;
 
       for (const item of lineItems) {
@@ -200,10 +188,15 @@ class MockCostToCompleteAdapter implements CostToCompleteAdapter {
         categories.add(category);
         orderedByCategory.set(category, (orderedByCategory.get(category) ?? 0) + amount);
         perPoCategory.set(category, (perPoCategory.get(category) ?? 0) + amount);
+        if (aceItem && getAceNature(aceItem) === "service") {
+          orderedServiceByCategory.set(category, (orderedServiceByCategory.get(category) ?? 0) + amount);
+          perPoService.set(category, (perPoService.get(category) ?? 0) + amount);
+        }
         perPoTraceable += amount;
       }
 
       poCategoryBreakdown.set(po.id, perPoCategory);
+      poServiceBreakdown.set(po.id, perPoService);
       poTraceableTotal.set(po.id, perPoTraceable);
     }
 
@@ -217,6 +210,8 @@ class MockCostToCompleteAdapter implements CostToCompleteAdapter {
     // anywhere; its amount goes to unallocatedCompletedTotal instead,
     // mirroring unallocatedOrderedTotal.
     const completedToDateByCategory = new Map<ContractCategory, number>();
+    // Service/composite share of the invoiced amount, apportioned the same way.
+    const completedServiceByCategory = new Map<ContractCategory, number>();
     let unallocatedCompletedTotal = 0;
     const invoices = await invoiceAdapter.list({ projectId, pageSize: 200 });
 
@@ -231,6 +226,11 @@ class MockCostToCompleteAdapter implements CostToCompleteAdapter {
         categories.add(category);
         const share = invoice.invoiceAmount * (categoryAmount / traceableTotal);
         completedToDateByCategory.set(category, (completedToDateByCategory.get(category) ?? 0) + share);
+        const serviceAmount = poServiceBreakdown.get(invoice.purchaseOrderId)?.get(category) ?? 0;
+        if (serviceAmount > 0) {
+          const serviceShare = invoice.invoiceAmount * (serviceAmount / traceableTotal);
+          completedServiceByCategory.set(category, (completedServiceByCategory.get(category) ?? 0) + serviceShare);
+        }
       }
     }
 
@@ -270,19 +270,22 @@ class MockCostToCompleteAdapter implements CostToCompleteAdapter {
     }
 
     const rows: CostToCompleteRow[] = [...categories].map((category) => {
-      const aceOriginalEstimate = originalEstimateByCategory.get(category);
-      const originalEstimate = aceOriginalEstimate ?? costByCategory.get(category)?.budgetAmount ?? 0;
+      const costBudget = costByCategory.get(category)?.budgetAmount;
+      const aceFull = aceFullByCategory.get(category);
+      const originalEstimate = costBudget ?? aceFull ?? 0;
       const originalEstimateSource: CostToCompleteRow["originalEstimateSource"] =
-        aceOriginalEstimate !== undefined ? "accepted_cost_estimate" : "cost_entry_budget";
+        costBudget === undefined && aceFull !== undefined ? "accepted_cost_estimate" : "cost_entry_budget";
       const invoiceTracedCompleted = completedToDateByCategory.get(category);
       const completedToDate = invoiceTracedCompleted ?? costByCategory.get(category)?.actualAmount ?? 0;
       const completedToDateSource: CostToCompleteRow["completedToDateSource"] =
         invoiceTracedCompleted !== undefined ? "invoices" : "cost_entry_actual";
       const completedToDatePaid = paidToDateByCategory.get(category) ?? 0;
       const orderedTotal = orderedByCategory.get(category) ?? 0;
+      const orderedServiceTotal = orderedServiceByCategory.get(category) ?? 0;
+      const completedService = completedServiceByCategory.get(category) ?? 0;
 
-      const orderedNotCompleted = Math.max(0, orderedTotal - completedToDate);
-      const balanceToBeOrdered = Math.max(0, originalEstimate - Math.max(completedToDate, orderedTotal));
+      const orderedNotCompleted = Math.max(0, orderedServiceTotal - completedService);
+      const balanceToBeOrdered = Math.max(0, originalEstimate - completedToDate - orderedNotCompleted);
       const balanceToComplete = orderedNotCompleted + balanceToBeOrdered;
       const totalEstimatedValue = completedToDate + balanceToComplete;
       const variance = originalEstimate - totalEstimatedValue;
@@ -296,6 +299,7 @@ class MockCostToCompleteAdapter implements CostToCompleteAdapter {
         completedToDateSource,
         completedToDatePaid,
         orderedTotal,
+        orderedServiceTotal,
         orderedNotCompleted,
         balanceToBeOrdered,
         balanceToComplete,

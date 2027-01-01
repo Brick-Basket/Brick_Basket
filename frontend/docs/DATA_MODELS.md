@@ -28,7 +28,7 @@ Project ──▶ WastageEntry[] (per material)
 DPR ──▶ ScheduleProgress ──▶ ProjectSchedule
 MRC ──▶ Customer (acceptance)
 Invoice / Payment ──▶ CostEntry ──▶ CostToComplete
-GRN(purchase) ──▶ GSTRRecord(type="purchase", source="grn" — derived live for GRNs with no manual entry; manual rows have source="manual")
+GRN(purchase) ──▶ GSTRRecord(type="purchase", source="grn" — derived live for GRNs with no manual entry; manual rows have source="manual"); a vendor Invoice from a Service / Service & Supply vendor whose PO has no GRN ──▶ GSTRRecord(type="purchase", source="invoice", no grnId — services have no GRN)
 Contract(accepted) ──▶ GSTRRecord(type="sales") (or a manual saleDescription, no Contract); customer receipts also derive sales rows live (source="receipt", GST 18% assumed inclusive)
 Contract(accepted, no project) ──▶ Project (auto-created on acceptance, linked back via Contract.projectId)
 TaxRecord, FixedAsset — flat ledgers, optionally scoped to Project (FixedAsset also optionally to Vendor)
@@ -322,9 +322,10 @@ Same append-only-log pattern as `ContractAuditEntry`/`LeadActivity`/`DocumentVer
 |---|---|---|---|
 | `id` | `string` | yes | |
 | `rfqNumber` | `string` | yes | backend-assigned display reference |
-| `requisitionId` | `string` | yes | → `PurchaseRequisition.id` — one RFQ per approved requisition, never many |
+| `requisitionId` | `string` | yes | → `PurchaseRequisition.id` — the first source requisition (kept for older records and links). **Changed 30 Dec 2026 (#105): a comparison can draw from several approved requisitions of one project — read the full list through `getRfqRequisitionIds`.** |
+| `requisitionIds` | `string[]` | no | **added 30 Dec 2026 (#105)** — every requisition this comparison draws items from (same project). Missing on older records = `[requisitionId]` |
 | `projectId` | `string` | yes | → `Project.id`, denormalized from the requisition at creation (never a live join) |
-| `status` | `"draft" \| "finalized"` | yes | **CONFIGURABLE — pending confirmation**, see `docs/OPEN_QUESTIONS.md` #3 and #30 and `docs/STATUS_DEFINITIONS.md` |
+| `status` | `"draft" \| "partially_finalized" \| "finalized"` | yes | **CONFIGURABLE — pending confirmation**, see `docs/OPEN_QUESTIONS.md` #3 and #30 and `docs/STATUS_DEFINITIONS.md`. `partially_finalized` (added 30 Dec 2026, #104) = some items finalized, others still open; it becomes `finalized` when the last open item is finalized |
 | `taxPercent` | `number` | yes | "Tax as applicable" — one RFQ-level rate (e.g. GST %) applied to every line's computed total; a **FRONTEND IMPLEMENTATION DECISION**, see `docs/OPEN_QUESTIONS.md` #30 |
 | `preparedBy` / `preparedByName` | `string` | yes | the purchaser/admin who created this RFQ |
 | `finalizedAt` | ISO `string \| null` | yes | |
@@ -344,6 +345,8 @@ Relationships: `RFQ → PurchaseRequisition` (one-to-one), `RFQ → RFQLine[]` (
 | `description` / `uom` / `quantity` | `string` / `string` / `number` | yes | copied from the source `MaterialRequirement` at RFQ-creation time |
 | `aceItemId` | `string` | conditionally | set when the source line was `"predefined"` |
 | `aceRate` | `number \| null` | yes | a **snapshot** of `ACEItem.rate` at RFQ-creation time (never a live reference, same pattern as `DocumentVersion`); `null` when the source line was `"additional"` (no ACE baseline — "% savings over ACE" shows "—" for that row) |
+| `finalizedAt` | ISO `string \| null` | no | **added 30 Dec 2026 (#104)** — set when this one item is finalized, which locks its quotes and vendor choice and lets it go to a Purchase Order even while other items are still open. A line on an RFQ whose status is `finalized` counts as finalized even without this (older records) — read it through `isLineFinalized` (`src/lib/utils/rfq-lines.ts`) |
+| `requisitionId` | `string` | no | **added 30 Dec 2026 (#105)** — the requisition this row's item came from; missing on older records = the RFQ's `requisitionId` (`getLineRequisitionId`) |
 | `selectedVendorId` | `string \| null` | yes | the "Vendor selection" required by the module — modeled **per line**, not once for the whole RFQ, since different lines can have different lowest bidders; not required to equal the computed L1 vendor. **FRONTEND IMPLEMENTATION DECISION**, see `docs/OPEN_QUESTIONS.md` #30 |
 
 Relationships: `RFQLine → RFQ` (many-to-one), `RFQLine → RFQVendorQuote[]` (one-to-many, up to 3). Amount/savings/tax/total are always computed at render time (`src/components/rfq/rfq-comparison.ts`), never stored, per the field typing conventions above.
@@ -372,6 +375,7 @@ Relationships: `RFQVendorQuote → RFQLine` (many-to-one), `RFQVendorQuote → V
 | `poNumber` | `string` | yes | backend-assigned display reference |
 | `rfqId` | `string` | yes | → `RFQ.id` — the finalized RFQ this PO's vendor group was created from |
 | `requisitionId` | `string` | yes | → `PurchaseRequisition.id`, denormalized from the RFQ at creation (never a live join) |
+| `requisitionIds` | `string[]` | no | **added 30 Dec 2026 (#105)** — every requisition the source comparison draws from; a PO can cover items of several. Missing on older records = `[requisitionId]` |
 | `projectId` | `string` | yes | → `Project.id`, denormalized from the RFQ at creation |
 | `vendorId` | `string` | yes | → `Vendor.id` — every line item on this PO is that vendor's selected quote on the source RFQ |
 | `status` | 7-value union — see `docs/STATUS_DEFINITIONS.md` | yes | **CONFIGURABLE — pending confirmation**, see `docs/OPEN_QUESTIONS.md` #3 and #31 |
@@ -677,7 +681,8 @@ The owner's "PO/vendor code/invoice details/invoice amount/invoice copy/payment 
 | `projectId` | `string` | yes | denormalized from the PO at creation |
 | `invoiceNumber` | `string` | yes | |
 | `invoiceDate` | ISO date `string` | yes | |
-| `invoiceAmount` | `number` | yes | rupees |
+| `invoiceAmount` | `number` | yes | rupees, **before tax** (the taxable value) |
+| `taxPercent` | `number` | no | GST % on this invoice; defaults to the Purchase Order's `taxPercent` at creation, editable. Rows saved without one take the PO's rate when read. The amount actually billed and paid is `invoiceAmount + invoiceAmount × taxPercent / 100` (`getInvoiceTotal`, `payment-math.ts`) |
 | `invoiceCopyFileName` / `invoiceCopyFileSizeBytes` | `string` / `number` | no | metadata only, no real file bytes — a scaled-down version of `Document`'s file metadata treatment (Part 6); see `docs/OPEN_QUESTIONS.md` #37 |
 | `notes` | `string` | no | |
 | `createdAt` / `updatedAt` | ISO `string` | yes | |
@@ -751,7 +756,10 @@ Transcribes the owner's §8C "prepare fields for" list directly — a flat, per-
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `id` | `string` | yes | |
-| `paymentId` | `string` | no | optional cross-link → `Payment.id` — **FRONTEND IMPLEMENTATION DECISION**, see `docs/OPEN_QUESTIONS.md` #37 |
+| `paymentId` | `string` | no | optional cross-link → `Payment.id` — **FRONTEND IMPLEMENTATION DECISION**, see `docs/OPEN_QUESTIONS.md` #37. When set, this record replaces that Payment's derived row on the Bank & Cash screen (no double counting) |
+| `mode` | `"bank" \| "cash"` | yes | how the money moved (owner's Bank / Cash filters). Records saved before this field existed read as `"bank"` — **FRONTEND IMPLEMENTATION DECISION**, `docs/OPEN_QUESTIONS.md` #106 |
+| `direction` | `"paid" \| "received"` | yes | money paid out or received (added 1 Jan 2027, `docs/OPEN_QUESTIONS.md` #107). Records saved before this field existed read as `"paid"`; an entry linked to a `Payment` follows that Payment's direction (receipt → received, payment → paid) |
+| `transactionDate` | `string` (YYYY-MM-DD) | yes | date the money moved; legacy records read as their creation day |
 | `partyOrVendorCode` | `string` | yes | "Party/vendor code" — free text, not a `Vendor.id` reference |
 | `paymentAmount` | `number` | yes | "Payment amount" |
 | `invoiceNumber` | `string` | yes | "Invoice number" — free text, not an `Invoice.id` reference |
@@ -769,6 +777,23 @@ Transcribes the owner's §8C "prepare fields for" list directly — a flat, per-
 | `createdAt` / `updatedAt` | ISO `string` | yes | |
 
 No stored status field. Relationships: `BankTransaction → Payment` (many-to-one, optional), `BankTransaction → Project` (many-to-one). Read/written by `/admin/finance/bank-cash`, a single list-plus-Dialog page, no dedicated `/new`/`/[id]` routes.
+
+### Bank & Cash ledger (derived, not stored) and `CashBalanceEntry` — added 30 Dec 2026
+
+The Bank & Cash screen shows one merged ledger (`LedgerRow`, `src/lib/utils/bank-cash-ledger.ts`): every manual `BankTransaction` (its `direction` field: `"paid"` or `"received"`; entries saved before the field existed are read as **paid**; an entry linked to a `Payment` follows that Payment's direction; see `docs/OPEN_QUESTIONS.md` #107) plus one row per `Payment` from Payments & Receipts (`direction: "receipt"` → **received**, linked to the customer; `"payment"` → **paid**, linked to the vendor/invoice). `Payment.mode` maps to the ledger mode: `cash` → cash; `bank_transfer`, `cheque`, `upi`, `other` → bank. Nothing new is stored for linked rows.
+
+`CashBalanceEntry` — `src/types/domain/cash-balance.ts` · adapter `src/lib/api/adapters/cash-balance-adapter.ts` · mock `src/data/mock/cash-balance.ts`. The owner: "Cash balance has to be added manually by adding date, value & source of money."
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `string` | yes | |
+| `date` | `string` (YYYY-MM-DD) | yes | "date" |
+| `amount` | `number` | yes | "value", rupees, > 0 |
+| `source` | `string` | yes | "source of money", free text |
+| `notes` | `string` | no | |
+| `createdById` / `createdByName` / `createdAt` | `string` | yes | who added it and when |
+
+Overview figures (`computeOverview`): Total Receipts = Σ received; Total Payments = Σ paid; Cash Balance = Σ cash additions + cash receipts − cash payments; Bank Balance = bank receipts − bank payments (no opening bank balance is captured); Available Funds = cash + bank. Company-wide — the search, chips and project filter only affect the table.
 
 ## TaxRecord — implemented (Part 17)
 
@@ -853,11 +878,12 @@ There is no `CostToComplete` persisted record and no create/update input types �
 |---|---|---|
 | `projectId` | `string` | → `Project.id` |
 | `category` | `ContractCategory` | the shared 8-value union (Contract/ACEItem/CostEntry/GSTRRecord's category-bearing siblings) |
-| `originalEstimate` (A) | `number` | = that project+category's `CostEntry.budgetAmount`, 0 if none — see the adapter comment for why this substitutes for a direct ACE calculation |
-| `completedToDate` (B) | `number` | = that project+category's `CostEntry.actualAmount`, 0 if none |
+| `originalEstimate` (A) | `number` | = that project+category's `CostEntry.budgetAmount` (Project Cost Accounting — the same figure that screen shows) when one exists, else Σ `ACEItem.rate × ACEItem.quantity` over the project's full Accepted Cost Estimate for the category, else 0. `originalEstimateSource` says which (OPEN_QUESTIONS #102) |
+| `completedToDate` (B) | `number` | = vendor `Invoice` amounts apportioned to the category through each invoice's PO category mix when any are traced, else that project+category's `CostEntry.actualAmount`, else 0 (`completedToDateSource`) |
 | `orderedTotal` | `number` | Σ `quantity × rate` of this project's non-`draft`/non-`rejected` `PurchaseOrder` line items traced to this category via `PurchaseOrder.rfqId → RFQLine.aceItemId → ACEItem.category` — shown for transparency, not one of the owner's five named columns |
-| `orderedNotCompleted` | `number` | `max(0, orderedTotal − completedToDate)` — component 1 of C |
-| `balanceToBeOrdered` | `number` | `max(0, originalEstimate − max(completedToDate, orderedTotal))` — component 2 of C |
+| `orderedServiceTotal` | `number` | the part of `orderedTotal` whose ACE item is a **Service** (`ACEItem.nature`, default Service for Labour/Consultancy) — the only part that can be "ordered but not yet completed" |
+| `orderedNotCompleted` | `number` | `max(0, orderedServiceTotal − invoiced service work)` — component 1 of C; **service & composite only**, supply excluded per owner §8G(c)(1) |
+| `balanceToBeOrdered` | `number` | `max(0, originalEstimate − completedToDate − orderedNotCompleted)` — component 2 of C (material still to procure + service not yet ordered) |
 | `balanceToComplete` (C) | `number` | `orderedNotCompleted + balanceToBeOrdered` |
 | `totalEstimatedValue` (D) | `number` | `completedToDate + balanceToComplete`, exactly the owner's `D = B + C` |
 | `variance` | `number` | `originalEstimate − totalEstimatedValue` — same sign convention as `CostEntry`'s Budget−Actual variance |

@@ -37,7 +37,7 @@ export function CostFilters({ value, onChange }: { value: CostListParams; onChan
         aria-label="Filter by category"
       >
         <option value="">All categories</option>
-        {CONTRACT_CATEGORY_ORDER.map((cat) => (
+        {CONTRACT_CATEGORY_ORDER.filter((cat) => cat !== "all").map((cat) => (
           <option key={cat} value={cat}>
             {CONTRACT_CATEGORY_CONFIG[cat].label}
           </option>

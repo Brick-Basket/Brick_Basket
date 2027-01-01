@@ -13,7 +13,8 @@ import { ErrorState } from "@/components/domain/error-state";
 import { LoadingSkeleton } from "@/components/domain/loading-skeleton";
 import { useSession } from "@/components/providers/auth-provider";
 import { useRFQ } from "@/hooks/use-rfq";
-import { usePurchaseOrders, useCreatePurchaseOrder } from "@/hooks/use-purchase-orders";
+import { usePurchaseOrders, useCreatePurchaseOrder, useClaimedRfqLineIds } from "@/hooks/use-purchase-orders";
+import { isLineFinalized } from "@/lib/utils/rfq-lines";
 import { formatINR } from "@/lib/utils/format";
 import { useProjects } from "@/hooks/use-projects";
 import { useVendors } from "@/hooks/use-vendors";
@@ -43,9 +44,10 @@ export function POCreateForm() {
   const { session } = useSession();
   const { status: rfqStatus, rfq, lines, quotes } = useRFQ(rfqId);
   const { status: posStatus, result: posResult } = usePurchaseOrders({ rfqId: rfqId ?? "__none__", pageSize: 50 });
+  const claimedLineIds = useClaimedRfqLineIds(rfqId, posResult);
   const { submit: createPO, status: createStatus, error: createError } = useCreatePurchaseOrder();
   const { projects: allProjects } = useProjects();
-  const { result: vendorsResult } = useVendors({});
+  const { result: vendorsResult } = useVendors({ page: 1, pageSize: 200 });
   const allVendors = vendorsResult?.items ?? [];
 
   const {
@@ -60,11 +62,11 @@ export function POCreateForm() {
   if (!rfqId || !vendorId) {
     return (
       <EmptyState
-        title="Choose a vendor group from a finalized RFQ"
-        description="A Purchase Order is created from one vendor's selected lines on a finalized RFQ — start from that RFQ's detail page and use its 'Create PO' link."
+        title="Choose a vendor group from a finalized quote comparison"
+        description="A Purchase Order is created from one vendor's selected lines on a finalized quote comparison — start from that quote comparison's detail page and use its 'Create PO' link."
         action={
           <Button variant="outline" onClick={() => router.push(ADMIN_ROUTES.rfqs)}>
-            View RFQs
+            View Quote Comparisons
           </Button>
         }
       />
@@ -76,24 +78,31 @@ export function POCreateForm() {
   }
 
   if (rfqStatus === "error" || !rfq) {
-    return <ErrorState title="Could not load that RFQ" />;
+    return <ErrorState title="Could not load that quote comparison" />;
   }
 
-  if (rfq.status !== "finalized") {
-    return <ErrorState title="This RFQ isn't ready for a Purchase Order" description="Only a finalized RFQ can be used to create a Purchase Order." />;
+  if (rfq.status === "draft") {
+    return (
+      <ErrorState
+        title="This Quote Comparison isn't ready for a Purchase Order"
+        description="Finalize at least one item on the quote comparison first — a Purchase Order is created from finalized items."
+      />
+    );
   }
 
-  const vendorLines = lines.filter((l) => l.selectedVendorId === vendorId);
-  const alreadyHasPO = (posResult?.items ?? []).some((po) => po.vendorId === vendorId);
+  // Only finalized items this vendor won that no earlier PO has taken.
+  const vendorFinalizedLines = lines.filter((l) => l.selectedVendorId === vendorId && isLineFinalized(rfq, l));
+  const vendorLines = vendorFinalizedLines.filter((l) => !claimedLineIds.has(l.id));
+  const alreadyHasPO = vendorFinalizedLines.length > 0 && vendorLines.length === 0;
 
   if (vendorLines.length === 0 || alreadyHasPO) {
     return (
       <EmptyState
-        title={alreadyHasPO ? "This vendor already has a Purchase Order" : "This vendor has no selected lines on this RFQ"}
-        description="Go back to the RFQ to pick a different vendor group."
+        title={alreadyHasPO ? "This vendor already has a Purchase Order" : "This vendor has no finalized items on this quote comparison"}
+        description="Go back to the quote comparison to pick a different vendor group."
         action={
           <Button variant="outline" onClick={() => router.push(`${ADMIN_ROUTES.rfqs}/${rfqId}`)}>
-            Back to RFQ
+            Back to Quote Comparison
           </Button>
         }
       />

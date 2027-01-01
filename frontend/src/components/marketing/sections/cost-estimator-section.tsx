@@ -1,5 +1,7 @@
 "use client";
 
+import { PhoneInput } from "@/components/ui/phone-input";
+import { isValidIndianPhone } from "@/lib/utils/phone";
 import { useId, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
@@ -227,7 +229,7 @@ export function CostEstimatorSection({
     const errors: LeadFormErrors = {};
     if (leadName.trim().length < 2) errors.name = t("costEstimator.errName");
     if (!EMAIL_RE.test(leadEmail.trim())) errors.email = t("costEstimator.errEmail");
-    if (leadPhone.trim().length < 8) errors.phone = t("costEstimator.errPhone");
+    if (!isValidIndianPhone(leadPhone)) errors.phone = t("costEstimator.errPhone");
     if (!consentChecked) errors.consent = t("costEstimator.errConsent");
     setLeadFormErrors(errors);
     if (Object.keys(errors).length > 0 || !estimate || !selectedPackage) return;
@@ -685,9 +687,8 @@ export function CostEstimatorSection({
                     />
                   </FormField>
                   <FormField label={t("costEstimator.mobileNumber")} htmlFor={leadPhoneId} required error={leadFormErrors.phone}>
-                    <Input
+                    <PhoneInput
                       id={leadPhoneId}
-                      type="tel"
                       value={leadPhone}
                       invalid={!!leadFormErrors.phone}
                       onChange={(e) => setLeadPhone(e.target.value)}

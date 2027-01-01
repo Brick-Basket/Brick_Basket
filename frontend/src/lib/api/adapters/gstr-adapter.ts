@@ -6,6 +6,7 @@ import { contractsAdapter } from "@/lib/api/adapters/contracts-adapter";
 import { purchaseOrdersAdapter } from "@/lib/api/adapters/purchase-orders-adapter";
 import { vendorsAdapter } from "@/lib/api/adapters/vendors-adapter";
 import { paymentAdapter } from "@/lib/api/adapters/payments-adapter";
+import { invoiceAdapter } from "@/lib/api/adapters/invoices-adapter";
 
 /**
  * GST rate assumed when deriving a SALES row from a customer receipt
@@ -117,6 +118,54 @@ class MockGSTRAdapter implements GSTRAdapter {
   }
 
   /**
+   * Owner §8F: the Purchase tab covers purchases "including service & supply".
+   * Supply comes from GRNs above; SERVICES have no GRN (nothing is physically
+   * received), so a vendor invoice is their purchase document. Every invoice
+   * from a Service (or Service & Supply) vendor whose Purchase Order has **no
+   * GRN at all** produces a purchase row: taxable value = invoice amount (the
+   * same ex-tax convention the GRN rows use), tax = taxable × the PO's tax %,
+   * GSTIN from the vendor master, reference = the invoice number. A PO that
+   * does have a GRN is already covered by its GRN row, so it is skipped — no
+   * double counting. A manual purchase row with the same invoice number
+   * replaces the generated one. Supply-vendor invoices with no GRN (goods not
+   * yet received) are deliberately NOT included. OPEN_QUESTIONS #102.
+   */
+  private async deriveFromServiceInvoices(): Promise<GSTRRecord[]> {
+    const covered = new Set(
+      this.items.filter((i) => i.type === "purchase" && !i.grnId && i.invoiceReference).map((i) => i.invoiceReference as string),
+    );
+    const [invoices, grns] = await Promise.all([
+      invoiceAdapter.list({ page: 1, pageSize: 100000 }),
+      grnAdapter.list({ page: 1, pageSize: 100000 }),
+    ]);
+    const posWithGrn = new Set(grns.items.map((g) => g.purchaseOrderId));
+    const out: GSTRRecord[] = [];
+    for (const invoice of invoices.items) {
+      if (covered.has(invoice.invoiceNumber) || posWithGrn.has(invoice.purchaseOrderId)) continue;
+      const [vendor, po] = await Promise.all([vendorsAdapter.get(invoice.vendorId), purchaseOrdersAdapter.get(invoice.purchaseOrderId)]);
+      if (!vendor || (vendor.nature !== "service" && vendor.nature !== "service_and_supply")) continue;
+      if (invoice.invoiceAmount <= 0) continue;
+      const taxPercent = invoice.taxPercent ?? po?.taxPercent ?? 18;
+      out.push({
+        id: `gstr_auto_inv_${invoice.id}`,
+        type: "purchase",
+        period: invoice.invoiceDate.slice(0, 7),
+        projectId: invoice.projectId,
+        vendorId: invoice.vendorId,
+        gstin: vendor.gstin,
+        taxableValue: invoice.invoiceAmount,
+        taxAmount: Math.round(invoice.invoiceAmount * taxPercent) / 100,
+        invoiceReference: invoice.invoiceNumber,
+        notes: `Auto-generated from service invoice ${invoice.invoiceNumber} (GST ${taxPercent}% per invoice/PO; no GRN for services).`,
+        source: "invoice",
+        createdAt: invoice.createdAt,
+        updatedAt: invoice.updatedAt,
+      });
+    }
+    return out;
+  }
+
+  /**
    * Final-Query follow-up (OPEN_QUESTIONS #96): every customer RECEIPT against
    * an accepted contract produces a sales GSTR row automatically (period =
    * receipt month, GST-inclusive split at `SALES_GST_PERCENT`, GSTIN left blank
@@ -154,8 +203,8 @@ class MockGSTRAdapter implements GSTRAdapter {
   }
 
   private async deriveAll(): Promise<GSTRRecord[]> {
-    const [a, b] = await Promise.all([this.deriveFromGRNs(), this.deriveFromReceipts()]);
-    return [...a, ...b];
+    const [a, b, c] = await Promise.all([this.deriveFromGRNs(), this.deriveFromReceipts(), this.deriveFromServiceInvoices()]);
+    return [...a, ...c, ...b];
   }
 
   async list(params: GSTRListParams = {}): Promise<GSTRListResult> {
@@ -260,8 +309,8 @@ class MockGSTRAdapter implements GSTRAdapter {
 
   async update(id: string, patch: UpdateGSTRRecordInput, _actor: GSTRActor): Promise<GSTRRecord> {
     await delay(350);
-    // Editing an auto-generated (GRN-derived) row "adopts" it: it becomes a
-    // normal manual record for that GRN, which then suppresses the generated one.
+    // Editing an auto-generated (GRN-, receipt- or service-invoice-derived) row "adopts" it: it becomes a
+    // normal manual record for that source, which then suppresses the generated one.
     if (id.startsWith("gstr_auto_") && !this.items.some((i) => i.id === id)) {
       const derived = (await this.deriveAll()).find((i) => i.id === id);
       if (!derived) throw new Error("GSTR record not found.");

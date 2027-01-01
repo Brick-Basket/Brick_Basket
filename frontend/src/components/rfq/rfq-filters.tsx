@@ -21,11 +21,11 @@ export function RFQFilters({ value, onChange }: { value: RFQListParams; onChange
   return (
     <FilterBar>
       <SearchInput
-        placeholder="Search RFQ number…"
+        placeholder="Search quote number…"
         defaultValue={value.search}
         onChange={(e) => onChange({ ...value, search: e.target.value, page: 1 })}
         className="w-full sm:w-64"
-        aria-label="Search RFQs"
+        aria-label="Search Quote Comparisons"
       />
       {/* Final Query #6: the project is chosen ONCE, in the top bar — module filters no longer ask again. */}
       {!selectedProject && (
@@ -53,7 +53,7 @@ export function RFQFilters({ value, onChange }: { value: RFQListParams; onChange
         className="w-full sm:w-48"
         aria-label="Filter by status"
       >
-        <option value="">All statuses</option>
+        <option value="">All status</option>
         {RFQ_STATUS_ORDER.map((s) => (
           <option key={s} value={s}>
             {RFQ_STATUS_CONFIG[s].label}

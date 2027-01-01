@@ -1,5 +1,6 @@
 "use client";
 
+import { getLineRequisitionId } from "@/lib/utils/rfq-lines";
 import { CheckCircle2, Paperclip, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,6 +47,12 @@ export function RFQComparisonTable({
   getQuotePreviewUrl,
   busy,
   balances,
+  showFinalizeColumn,
+  finalizedLineIds,
+  pickedLineIds,
+  onTogglePick,
+  requisitionLabels,
+  onOpenRequisition,
 }: {
   rfq: RFQ;
   lines: RFQLine[];
@@ -59,15 +66,40 @@ export function RFQComparisonTable({
   busy?: boolean;
   /** Per-line scope/ordered/balance quantities (`useOrderBalances`) — Final Query #5. */
   balances?: Map<string, OrderBalance>;
+  /**
+   * Item-by-item finalization (OPEN_QUESTIONS #104): adds a leading column
+   * where each open item with a selected vendor gets a tick box (tick = finalize
+   * it now), and each already-finalized item shows a "Finalized" badge. Finalized
+   * items are read-only — their quotes and vendor choice are locked.
+   */
+  showFinalizeColumn?: boolean;
+  finalizedLineIds?: Set<string>;
+  pickedLineIds?: Set<string>;
+  onTogglePick?: (lineId: string) => void;
+  /**
+   * OPEN_QUESTIONS #105: when this comparison draws items from more than one
+   * requisition, pass a requisition-id → number map to add a "From" column
+   * telling each row's source requisition (linked when `onOpenRequisition` is set).
+   */
+  requisitionLabels?: Record<string, string>;
+  onOpenRequisition?: (requisitionId: string) => void;
 }) {
   return (
     <div className="max-h-[70vh] overflow-auto rounded-card border border-border">
       <table className="w-full text-left text-sm">
         <thead className="sticky top-0 z-10 border-b border-border bg-surface-muted">
           <tr>
+            {showFinalizeColumn && (
+              <th className="whitespace-nowrap px-4 py-3 font-medium text-ink-muted" title="Tick the items to finalize now; the rest stay open for quotes">
+                Finalize
+              </th>
+            )}
             <th className="px-4 py-3 font-medium text-ink-muted">Material</th>
+            {requisitionLabels && (
+              <th className="whitespace-nowrap px-4 py-3 font-medium text-ink-muted" title="The requisition this item came from">From</th>
+            )}
             <th className="whitespace-nowrap px-4 py-3 font-medium text-ink-muted">UOM</th>
-            <th className="whitespace-nowrap px-4 py-3 text-right font-medium text-ink-muted" title="Quantity being requested in this RFQ">RFQ Qty</th>
+            <th className="whitespace-nowrap px-4 py-3 text-right font-medium text-ink-muted" title="Quantity being requested in this quote comparison">Quote Qty</th>
             <th className="whitespace-nowrap px-4 py-3 text-right font-medium text-ink-muted" title="Total planned quantity for this item on the project (Accepted Cost Estimate)">Scope Qty</th>
             <th className="whitespace-nowrap px-4 py-3 text-right font-medium text-ink-muted" title="Scope quantity minus what is already on purchase orders">Balance for Ordering</th>
             <th className="whitespace-nowrap px-4 py-3 text-right font-medium text-ink-muted">ACE Rate</th>
@@ -89,10 +121,51 @@ export function RFQComparisonTable({
             const savings = computeSavingsPercent(line.aceRate, referenceQuote?.rate ?? null);
             const total = referenceQuote ? computeLandedCost(referenceQuote, line.quantity, rfq.taxPercent) : null;
             const firstEmptySlot = quotes.length < VENDOR_SLOTS ? quotes.length : -1;
+            const lineFinalized = finalizedLineIds?.has(line.id) ?? false;
+            const lineEditable = canEdit && !lineFinalized;
+            const lineReady = !lineFinalized && !!line.selectedVendorId;
 
             return (
               <tr key={line.id} className="border-b border-border align-top last:border-0 even:bg-surface-muted/40">
+                {showFinalizeColumn && (
+                  <td className="whitespace-nowrap px-4 py-3">
+                    {lineFinalized ? (
+                      <Badge variant="success">
+                        <CheckCircle2 className="mr-1 h-3 w-3" aria-hidden />
+                        Finalized
+                      </Badge>
+                    ) : lineReady && canEdit && onTogglePick ? (
+                      <label className="flex cursor-pointer items-center gap-2 text-xs text-ink">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 accent-brand-red"
+                          checked={pickedLineIds?.has(line.id) ?? false}
+                          onChange={() => onTogglePick(line.id)}
+                          aria-label={`Finalize ${line.description} (${line.quantity} ${line.uom})`}
+                        />
+                        Ready
+                      </label>
+                    ) : (
+                      <span className="text-xs text-ink-muted">Select a vendor</span>
+                    )}
+                  </td>
+                )}
                 <td className="px-4 py-3 text-ink">{line.description}</td>
+                {requisitionLabels && (
+                  <td className="whitespace-nowrap px-4 py-3 text-ink-muted">
+                    {(() => {
+                      const reqId = getLineRequisitionId(rfq, line);
+                      const label = requisitionLabels[reqId] ?? "Requisition";
+                      return onOpenRequisition ? (
+                        <button type="button" className="text-brand-red underline-offset-2 hover:underline" onClick={() => onOpenRequisition(reqId)}>
+                          {label}
+                        </button>
+                      ) : (
+                        label
+                      );
+                    })()}
+                  </td>
+                )}
                 <td className="whitespace-nowrap px-4 py-3 text-ink-muted">{line.uom}</td>
                 <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-ink">{line.quantity.toLocaleString("en-IN")}</td>
                 {(() => {
@@ -128,7 +201,7 @@ export function RFQComparisonTable({
                   if (!quote) {
                     return (
                       <td key={slotIndex} className="whitespace-nowrap px-4 py-3">
-                        {canEdit && slotIndex === firstEmptySlot ? (
+                        {lineEditable && slotIndex === firstEmptySlot ? (
                           <Button variant="outline" size="sm" onClick={() => onAddQuoteClick(line.id)} disabled={busy}>
                             <Plus className="h-3.5 w-3.5" aria-hidden />
                             Add Quote
@@ -179,7 +252,7 @@ export function RFQComparisonTable({
                           </Badge>
                         )}
                       </div>
-                      {canEdit && (
+                      {lineEditable && (
                         <div className="mt-2 flex gap-1.5">
                           <Button
                             size="sm"

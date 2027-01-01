@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getInvoicePaymentStatus, getTotalPaidForInvoice, getTotalReceivedForContract } from "./payment-math";
+import { getInvoicePaymentStatus, getInvoiceTaxAmount, getInvoiceTotal, getTotalPaidForInvoice, getTotalReceivedForContract } from "./payment-math";
 import type { Payment } from "@/types/domain/payment";
 
 describe("payment-math", () => {
@@ -47,5 +47,19 @@ describe("payment-math", () => {
     it("sums only 'receipt'-direction entries referencing the given contract", () => {
       expect(getTotalReceivedForContract(payments, "ct_1")).toBe(150000);
     });
+  });
+});
+
+describe("invoice tax helpers", () => {
+  it("adds tax on top of the pre-tax invoice amount", () => {
+    expect(getInvoiceTaxAmount({ invoiceAmount: 210_000, taxPercent: 18 })).toBe(37_800);
+    expect(getInvoiceTotal({ invoiceAmount: 210_000, taxPercent: 18 })).toBe(247_800);
+  });
+  it("treats a missing rate as 0%", () => {
+    expect(getInvoiceTotal({ invoiceAmount: 1_000 })).toBe(1_000);
+  });
+  it("a payment equal to the pre-tax amount leaves a taxed invoice partially paid", () => {
+    expect(getInvoicePaymentStatus(getInvoiceTotal({ invoiceAmount: 210_000, taxPercent: 18 }), 210_000)).toBe("partially_paid");
+    expect(getInvoicePaymentStatus(247_800, 247_800)).toBe("paid");
   });
 });

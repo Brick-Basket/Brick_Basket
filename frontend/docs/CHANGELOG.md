@@ -1,5 +1,150 @@
 # Changelog
 
+## Vercel build fix: one lint error in the phone helper (1 Jan 2027)
+
+The pull request's Vercel build failed ("Failed to compile") on a single lint error, not on any behaviour: in `src/lib/utils/phone.ts`, `nationalDigits` declared `let value = raw.trim()` but never reassigned it, which the `prefer-const` rule treats as an error in a production build (`tsc` and the tests do not run that rule, so neither caught it). It is now `const`. No behaviour change; the phone tests still pass (5/5). The same log also lists warnings (unused `UomSelect`/`normalizeUom` imports in six form files, and an unused eslint-disable in `export-xlsx.ts`); those do not fail the build and are left for a later tidy-up.
+
+## Cash & Bank Overview audited end to end; "today" now uses the local date (1 Jan 2027)
+
+Owner's opening-bank-balance question is closed: the ₹18,50,000 / ₹8,25,000 / ₹5,75,000 figures on the reference card were examples of the layout, so no opening balance is built and the bank tile stays bank received minus bank paid. Asked to make sure everything is connected and the overview calculates correctly, the whole chain was checked.
+
+| Checked | Result |
+|---|---|
+| Overview maths against a mixed ledger (linked receipts and payments in bank and cash, a manual entry that replaces a payment's row, manual received and paid rows, cash additions, today's movements) | Correct. Cash, Bank, Receipts, Payments, Available and the Today line all agree, and Available = Receipts − Payments + cash added by hand. |
+| Overview vs chips, search and Project selector | The tiles ignore them (company-wide); only the table follows them. Now covered by a test. |
+| Live: ₹10,000 customer receipt in Cash (Payments & Receipts) | Cash +10,000, Receipts +10,000, Available +10,000, Bank unchanged, Today received 2,500 → 12,500. |
+| Live: ₹5,000 vendor payment by UPI | Bank −5,000, Payments +5,000, Available −5,000, Cash unchanged, Today paid ₹5,000. |
+
+One real defect found and fixed: "today" (the bank tile's Today line, and the default date on Add Entry and Add Cash Balance) was taken from UTC, so between 00:00 and 05:30 in India it showed yesterday. A new `todayLocalIso()` helper in `format.ts` uses the local calendar day. Other forms in the app still use the UTC date for their default date; this was not changed in this pass.
+
+Files: `format.ts`, `bank-cash/page.tsx`, `bank-transaction-form.tsx`, `cash-balance-form.tsx`, `bank-cash-ledger.test.ts`.
+
+Checks: `tsc --noEmit` clean; bank-cash-ledger tests 11/11 (3 new: the mixed-ledger reconciliation, overview independent of filters, local date). Open questions: OPEN_QUESTIONS #106(d) now closed (example figures only).
+
+## Bank & Cash: manual entries can now be money received, not only paid (1 Jan 2027)
+
+Follow-up to the Bank & Cash round (OPEN_QUESTIONS #106a): the owner's list allows receipts that have no customer contract behind them (bank interest, a refund from a vendor, a material sale, an advance), so Add Entry now takes either direction.
+
+| Before | Now |
+|---|---|
+| Every manual entry was money paid out. Money received came only from customer receipts in Payments & Receipts. | Add Entry has a "Type" field: Money paid out or Money received. Choosing received changes the labels to "Received Through", "Received From (customer or party)", "Amount Received (₹)" and "Reference (receipt, cheque or note)". |
+| An entry linked to a Payment could still be typed as a different direction. | When a Payment is linked, Type is read-only ("Follows the linked payment") so the entry can never disagree with it. |
+| Overview counted manual entries only as payments. | A manual received entry adds to Total Receipts, to the Bank or Cash balance by its mode (bank: bank balance; cash: cash balance), to Available Funds, and to "Today: received" when dated today. Shows green "+" under the Received chip. |
+| Older saved entries had no direction. | They are read as paid, so no existing figure changes. |
+
+Files: `bank-transaction.ts` (`BankCashDirection`, `direction`), `bank-cash-ledger.ts`, `bank-adapter.ts` (legacy normalizer), `bank-transactions.ts` (seed), `bank-transaction-form.tsx`, `bank-cash/page.tsx`, `bank-cash-ledger.test.ts`.
+
+Checks: `tsc --noEmit` clean; 160/160 tests (2 new: received row, chips, overview maths and export; legacy entry reads as paid). In the running app: a manual ₹2,500 bank "received" entry showed under the Received chip only (not under Paid), Total Bank Balance, Total Receipts and Total Available Funds each rose by ₹2,500 and the bank tile showed "Today: ₹2,500 received · ₹0 paid". Open questions: OPEN_QUESTIONS #106a (resolved) and #107.
+
+## Bank & Cash: linked payments + manual entries, filters, cash balance and overview (30 Dec 2026)
+
+Owner asked that Bank & Cash support both linked payments and manual entries, add Received / Paid / Bank / Cash filters beside the search bar, take the cash balance manually (date, value, source), and show a Cash & Bank Overview.
+
+| Before | Now |
+|---|---|
+| The page listed only manually typed entries. | One list of everything: every payment and receipt from Payments & Receipts (marked "Linked") plus manual entries (marked "Manual"), with Date, Type, Mode, Party/Vendor Code, Project, State/City, Amount (green + for received, red − for paid), Tax, ITC and Entry columns. |
+| Search and project filter only. | Four chips next to the search bar: Received (green) = receipts linked to the customer; Paid (red) = linked and unlinked payments; Bank (black); Cash (black). Chips combine: Paid + Cash shows cash payments. |
+| No cash balance. | "Add Cash Balance" takes date, value and source of money; the additions are listed under the table. |
+| No overview. | "Cash & Bank Overview" card: Total Cash Balance, Total Bank Balance (with today's received/paid), Total Receipts, Total Payments, Total Available Funds. |
+| Manual entries had no bank/cash choice or date. | New "Paid Through" (Bank/Cash) and "Transaction Date" on the entry form. Older saved entries read as Bank on their creation day. |
+
+How it adds up: Cash = cash additions + cash receipts − cash payments; Bank = bank receipts − bank payments; Available = cash + bank. The overview is company-wide; the table still follows the project in the top bar. Linked rows open Payments & Receipts for editing. An entry linked to a payment replaces that payment's row, so nothing is counted twice. The rupee figures on the owner's reference card were treated as layout samples.
+
+Files: `bank-transaction.ts` (`mode`, `transactionDate`), `cash-balance.ts`, `bank-cash-ledger.ts` (merge, filters, overview), `bank-cash-ledger-adapter.ts`, `cash-balance-adapter.ts`, `use-bank-cash-ledger.ts`, `bank-cash-overview.tsx`, `cash-balance-form.tsx`, `cash-balance-list.tsx`, `bank-transaction-filters.tsx`, `bank-transaction-table.tsx`, `bank-transaction-form.tsx`, `bank-cash/page.tsx`, mock data.
+
+Checks: `tsc --noEmit` clean; 158/158 tests (6 new for the merge, chip logic, overview maths and sorting). In the running app: overview tiles and chip filters gave the expected rows; adding ₹25,000 cash moved the cash tile by +25,000 and a ₹1,000 manual cash payment moved it by −1,000 and showed under Paid + Cash. Open questions: OPEN_QUESTIONS #106 (notably whether a bank opening balance is needed).
+
+## Breadcrumb "Supply Chain" no longer opens "Page not found" (30 Dec 2026)
+
+Reported with a screenshot: `localhost:3000/admin/supply-chain` showed "Page not found".
+
+| Cause | Fix |
+|---|---|
+| The breadcrumb turns every part of the address into a link. "Supply Chain" (also "Stores", "Finance", "Project Management") only groups pages in the sidebar and has no page of its own, so clicking it opened a page that does not exist. This was already so before; it showed up when moving around the Quote Comparison pages. | Those four group names are now plain text in the breadcrumb. Every real page crumb still links. |
+
+Files: `src/components/shell/breadcrumbs.tsx`. Checked in the running app: on the New Quote Comparison page "Supply Chain" is text and "Quote Comparison" still links to the list.
+
+## Quote Comparison: items from several requisitions (30 Dec 2026)
+
+Owner asked that a Quote Comparison be able to combine items from more than one requisition ("multiple requisitions created, select one item at a time"), and that Finance stay in step with it.
+
+| Before | Now |
+|---|---|
+| One comparison belonged to exactly one requisition; a requisition could be compared only once. | New Quote Comparison: pick a project, then tick individual items from any of its approved requisitions. Items already in another comparison are greyed out with that comparison's number. |
+| The comparison screen named one source requisition. | The header lists every source requisition (links) and a "From" column shows each row's requisition. |
+| The Requisition page offered a single "Create / View Quote Comparison" button. | It lists every comparison holding its items, shows "N of M items in a quote comparison", and offers "Compare remaining N items" until every item is covered. |
+| A PO named one requisition. | A PO carries every requisition its comparison draws from. |
+
+Rules: one comparison covers one project (PO, tax and cost tracking are per project); each item is in at most one comparison; a requisition's remaining items can start another comparison. Older comparisons behave as before. Finance: Cost to Complete, invoices, GSTR and the dashboard pies trace a PO through its comparison row to the cost-estimate item, which is unchanged, so they follow automatically. New test confirms a PO from two requisitions lands in the right Cost to Complete row. See OPEN_QUESTIONS #105.
+
+Files: `rfq.ts` (`RFQ.requisitionIds`, `RFQLine.requisitionId`, `CreateRFQInput`), `purchase-order.ts`, `src/lib/utils/rfq-lines.ts`, `rfq-adapter.ts` (`create` with several requisitions/items, `listClaims`), `purchase-orders-adapter.ts`, `use-rfq.ts`, `use-requisitions.ts` (`useRequisitionsLines`), `rfq-create-form.tsx` (rewritten), `rfq-comparison-table.tsx` ("From" column), `rfq-detail.tsx`, `requisition-detail.tsx`.
+
+Checks: `tsc --noEmit` clean; 152/152 tests (two new: items from two requisitions with the claim and same-project rules, and the Cost to Complete trace). In the running app: two new approved requisitions, one item from one and one from the other became one comparison with both numbers linked in the header and a "From" column; the first requisition then showed "1 of 2 items in a quote comparison" and "Compare remaining 1 item".
+
+## Quote Comparison: finalize items one at a time (30 Dec 2026)
+
+Reported with screenshots: a Quote Comparison with 3 items could not be finalized until every item had a quote, so a single item could not move on to a Purchase Order by itself.
+
+| Before | Now |
+|---|---|
+| "Finalize Quote" stayed disabled until every item had a selected vendor. | Each item with a selected vendor shows a tick box in a new "Finalize" column (ticked by default). The button reads "Finalize N Items" (or "Finalize Quote" when it covers every open item) and a confirmation says how many items lock and how many stay open. |
+| Nothing could be ordered until the whole comparison was final. | A finalized item gets a "Finalized" badge and can go to a Purchase Order straight away. The Purchase Orders section lists vendors with finalized items; a vendor who wins more items later gets another PO for just those items ("Create PO for N more items"). |
+| Quotes were all locked together. | A finalized item is locked. The other items still accept quotes and vendor choices. |
+| Two statuses. | A new "Partly Finalized" status sits between "In Comparison" and "Finalized". It turns "Finalized" when the last open item is finalized. |
+
+Decisions: the tax rate is fixed from the first finalization (a PO copies it); finalizing cannot be undone, as before. Existing finalized comparisons behave as before. See OPEN_QUESTIONS #104.
+
+Files: `rfq.ts` (status, `RFQLine.finalizedAt`), `src/lib/utils/rfq-lines.ts` (new), `rfq-adapter.ts` (`finalize(rfqId, actor, lineIds?)`, per-item locks), `purchase-orders-adapter.ts` (PO from finalized, unclaimed items; `listClaimedRfqLineIds`), `use-rfq.ts`, `use-purchase-orders.ts`, `rfq-comparison-table.tsx`, `rfq-detail.tsx`, `rfq-status-config.ts`, `po-create-form.tsx`, the New Purchase Order page text. Also the PO form now loads up to 200 vendors, so the vendor name no longer shows as "Unknown vendor".
+
+Checks: `tsc --noEmit` clean; new adapter test covers the whole flow (finalize one item, locks, PO for it, last item, second PO). In the running app: ticked item shows "Finalize 1 Item", the dialog shows the counts, the badge becomes "Partly Finalized", the item row shows "Finalized", and "Create PO" opens a PO form with the one item.
+
+## Admin sidebar: new page opens at the top, sidebar stays in view (30 Dec 2026)
+
+Reported with two screenshots: choosing a link far down the sidebar (Stock Statement) landed on a blank screen, and the page content only appeared after scrolling back up.
+
+| Cause | Fix |
+|---|---|
+| The sidebar was as tall as the whole page and scrolled with it, so reaching a lower link meant scrolling the page first. Moving to a new page then kept that scroll position, leaving the short new page above the screen. | `AppShell` now returns to the top whenever the page path changes (`usePathname`; filters in the address do not trigger it) and closes the mobile menu. |
+| With the page back at the top, the sidebar would have jumped away from the link just chosen. | `Sidebar` is now fixed to the screen height with its own scrolling, and scrolls the current link into view. The sidebar no longer moves with the page. |
+
+Files: `src/components/shell/app-shell.tsx`, `src/components/shell/sidebar.tsx`. The admin dashboard and customer portal share this layout, so both get the fix.
+
+Checks: `tsc --noEmit` clean. In the running app, scrolling to 2,500px and then choosing Wastage opened the page at 0px with the heading on screen and the current link visible in the sidebar. The mobile menu was not re-tested.
+
+## Owner's round of corrections: stats, Essential rate, +91 phones, "All" category, naming, invoice tax total (30 Dec 2026)
+
+Seven corrections from the owner, all built and checked in the running app.
+
+| # | Request | What changed |
+|---|---|---|
+| 1 | Customers and projects completed should be 100 plus | Home stats bar and About stats: Happy Customers and Projects Completed now both read **100+** (were 500+ and 250+). Single source: `HOME_STATS` in `public-site.ts` and the `STATS` list in `about-section.tsx`. |
+| 2 | Essential rate to 1599 everywhere | Essential is now **₹1,599 /sqft** (was ₹1,399). The rate lives in one place (`CONSTRUCTION_PACKAGES`), so the package cards, comparison table, specs accordion, Cost Estimator maths and the IHB contract package picker all follow. |
+| 3 | +91 should come automatically in phone fields | New `PhoneInput` (`src/components/ui/phone-input.tsx`) and helpers (`src/lib/utils/phone.ts`). The field shows "+91 " as soon as you click it, groups digits as "+91 98765 43210", turns pasted forms (9876543210, 919876543210, +91-98765-43210, 09876543210) into that format, caps at 10 digits, and clears again if left empty. Used in the public Contact form, Cost Estimator lead capture, Lead form, Customer form (phone and alternate phone), Vendor form (contact number) and Staff form. Validation now asks for a complete 10-digit number (it was "at least 8 characters"). |
+| 4 | Wherever categories are, add an "All" option | **"All"** added as the first option of the shared category list used by Accepted Cost Estimate, Project Cost Accounting and Contract line items, and to the DPR work-item category picker (where it lists every work item, grouped by category). The list filters already had an "All categories" blank option, so they were left as they are rather than showing two. Category lists with a different meaning (document type, vendor code series, fixed-asset type) were not given an "All", because a single record cannot be of every type. |
+| 5 | "All statuses" should read "All status" | The remaining six filters (Projects, MRC, Purchase Orders, Requisitions, Quote Comparison, Store Requisitions) now say "All status". |
+| 6 | RFQs named "Quote Comparison"; Finalize RFQ named "Finalize Quote" | Sidebar, page titles, breadcrumb, buttons (New Quote Comparison, Create Quote Comparison, **Finalize Quote**), confirmation dialog ("Finalize this quote?"), table headers, search label, error and empty-state messages, Purchase Order and Requisition wording, and the Excel sheet name. Document numbers keep their "BB-RFQ-…" format, and routes, types and permission keys keep the RFQ name internally. |
+| 7 | Invoice total should include tax | An invoice now carries a tax rate (default from its Purchase Order, editable). The Invoices list shows **Amount (before tax), Tax with its rate, and Total (incl. tax)**; the invoice form shows the live tax and total; payment status and the payment picker compare against the total. Older saved invoices with no rate take it from their Purchase Order. |
+
+**Decisions worth knowing.** The invoice amount typed in stays the pre-tax value, so Cost to Complete, GSTR and the dashboard pies (which treat GST separately) are unchanged. The seeded cheque against invoice VINV-2026-058 was raised from ₹2,10,000 to ₹2,47,800 so it still settles that invoice in full; a browser that already stored the old demo data will show that invoice as "Partially Paid", which is correct for ₹2,10,000 against ₹2,47,800.
+
+Checks: `tsc --noEmit` clean; full suite 149 tests pass in 22 files (new: phone helpers, invoice tax in the adapter and in payment maths; two older MRC tests repaired, they were using a customer that no longer owns that project). Checked live as Admin: stats show 100+, Essential shows ₹1,599, phone field shows "+91 " then "+91 98765 43210" for typed or pasted input, the Customer form rejects an incomplete number, the sidebar and page title read "Quote Comparison", the Quote Comparison page has a "Finalize Quote" button and no remaining "RFQ" wording, the ACE category list starts with "All", and the Invoices tab shows the three amount columns.
+
+## Finance & Accounting audit against the owner's spec: three fixes (30 Dec 2026)
+
+The Finance module (all seven tabs) was checked line by line against the owner's §8 text, by reading the code and exercising every page in the running app. All seven tabs exist and work. The audit found three places where the build did not match the spec or contradicted itself; those are fixed. The rest are listed below as still open.
+
+**Fixed**
+
+| # | Gap | What changed |
+|---|---|---|
+| 1 | **Cost to Complete and Project Cost Accounting disagreed for the same project.** Modern Residence showed Finishing as ₹55,800 in one and ₹9,00,000 in the other, and the total original budget as ₹37,70,800 against ₹48,75,000. Cost to Complete priced only the material already requisitioned, not the whole estimate, then called the difference an overrun. | Original Estimate (A) is now the category's Project Cost Accounting budget, so both screens always agree. A category with no budget row falls back to the project's full Accepted Cost Estimate (ACE rate × ACE quantity). The owner's own example uses the same figures in both tables. Live check: total ₹48,75,000, Finishing ₹9,00,000, Plumbing ₹3,10,000, and 45,75,000 + 5,58,114 = 51,33,114. |
+| 2 | **"Ordered but not yet completed" counted supply as well as service.** The owner's rule: it applies to service and composite works only, not supply. | Only orders for Service items (ACE item nature; Labour and Consultancy default to Service) now count as ordered-not-completed. A supply order not yet received stays in the balance still to procure, so the forecast does not lose it. The row detail panel shows the service part of what was ordered. |
+| 3 | **GSTR Purchase left out services.** The spec says purchases "including service & supply", but rows came only from GRNs, and a service has no GRN. | An invoice from a Service (or Service & Supply) vendor whose purchase order has no GRN now adds a purchase row: taxable value = invoice amount, tax at the PO's rate, GSTIN from the vendor, labelled "Auto from service invoice". A manual row with the same invoice number replaces it. Supply-vendor invoices with no GRN (goods not yet received) are not included. |
+
+**Still open from the same audit** (Open Question #102): Bank & Cash is a manual ledger, so vendor payments do not flow into it and GSTIN is not filled from the vendor code; the Invoices list shows no vendor code, PO number or invoice-copy link; the pro-rata costing by area (₹/sqft) is not built; expected profit is contract minus actual spend while the owner's example uses contract minus budget; cost entries have no supply/service/composite split; the ₹5,000 fixed-asset rule is checked in the form only.
+
+Checks: `tsc --noEmit` clean; 10 adapter tests pass (3 new for Cost to Complete, 2 new for GSTR; one existing expectation updated for the new rule); all seven Finance pages load as Admin with no console errors. Files: `cost-to-complete-adapter.ts`, `cost-to-complete.ts`, `cost-to-complete-summary.tsx`, `cost-to-complete-breakdown-sheet.tsx`, `gstr-adapter.ts`, `gstr-record.ts`, `gstr-table.tsx`, plus tests. Docs: OPEN_QUESTIONS #102 added, #39(a) and (e) annotated, DATA_MODELS updated.
+
 ## Dashboard flicker: blank gap every minute removed (1 Dec 2026)
 
 **What was reported.** On the Admin dashboard the metric cards appeared, then suddenly vanished, leaving a large blank gap above "Value & progress overview", and then came back. It happened repeatedly.

@@ -73,9 +73,31 @@ class MockInvoiceAdapter implements InvoiceAdapter {
     this._invoices.set(v);
   }
 
+  /**
+   * Rows saved before invoices carried a tax rate (demo data kept in the
+   * browser's localStorage) have no `taxPercent` — fill it from their
+   * Purchase Order so the "Total (incl. tax)" is never silently pre-tax.
+   */
+  private async withTaxRate(rows: Invoice[]): Promise<Invoice[]> {
+    const poRate = new Map<string, number>();
+    const out: Invoice[] = [];
+    for (const row of rows) {
+      if (row.taxPercent !== undefined) {
+        out.push(row);
+        continue;
+      }
+      if (!poRate.has(row.purchaseOrderId)) {
+        const po = await purchaseOrdersAdapter.get(row.purchaseOrderId);
+        poRate.set(row.purchaseOrderId, po?.taxPercent ?? 0);
+      }
+      out.push({ ...row, taxPercent: poRate.get(row.purchaseOrderId) });
+    }
+    return out;
+  }
+
   async list(params: InvoiceListParams = {}): Promise<InvoiceListResult> {
     await delay(300);
-    let items = [...this.invoices];
+    let items = await this.withTaxRate([...this.invoices]);
 
     if (params.projectId) items = items.filter((i) => i.projectId === params.projectId);
     if (params.vendorId) items = items.filter((i) => i.vendorId === params.vendorId);
@@ -103,7 +125,8 @@ class MockInvoiceAdapter implements InvoiceAdapter {
 
   async get(id: string): Promise<Invoice | null> {
     await delay(200);
-    return this.invoices.find((i) => i.id === id) ?? null;
+    const found = this.invoices.find((i) => i.id === id);
+    return found ? (await this.withTaxRate([found]))[0] ?? null : null;
   }
 
   async listPendingInvoices(params: { projectId?: string } = {}): Promise<PendingInvoiceSummary[]> {
@@ -158,6 +181,7 @@ class MockInvoiceAdapter implements InvoiceAdapter {
       invoiceNumber: input.invoiceNumber,
       invoiceDate: input.invoiceDate,
       invoiceAmount: input.invoiceAmount,
+      taxPercent: input.taxPercent ?? purchaseOrder.taxPercent,
       invoiceCopyFileName: input.invoiceCopyFileName,
       invoiceCopyFileSizeBytes: input.invoiceCopyFileSizeBytes,
       notes: input.notes,

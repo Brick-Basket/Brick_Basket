@@ -13,7 +13,7 @@ import { ConfirmationDialog } from "@/components/domain/confirmation-dialog";
 import { PermissionGuard } from "@/components/shell/permission-guard";
 import { useSession } from "@/components/providers/auth-provider";
 import { useRequisition, useDecideRequisition, useSubmitRequisition } from "@/hooks/use-requisitions";
-import { useRFQs } from "@/hooks/use-rfq";
+import { useRFQs, useRFQClaims } from "@/hooks/use-rfq";
 import { RequisitionStatusTimeline } from "@/components/requisitions/requisition-status-timeline";
 import { MaterialRequirementTable } from "@/components/requisitions/material-requirement-table";
 import { RequisitionAuditHistory } from "@/components/requisitions/requisition-audit-history";
@@ -37,12 +37,18 @@ export function RequisitionDetail({ requisitionId, onEdit }: { requisitionId: st
   // Backs the "Create RFQ" / "View RFQ" link below — wires the explicit
   // Requisition → RFQ hand-off (RFQ Management, Part 9) the same way
   // Part 8 wired ACE → Requisition.
-  const { result: rfqLookup } = useRFQs({ requisitionId, pageSize: 1 });
+  const { result: rfqLookup } = useRFQs({ requisitionId, pageSize: 20 });
+  // OPEN_QUESTIONS #105: an item can be in only one comparison, but a requisition can feed several.
+  const { claims } = useRFQClaims();
   // Called unconditionally, before the loading/error early returns below —
   // `requisition` may still be undefined on the first render, which is
   // exactly what `useProject`'s own `id: string | null` guard is for
   // (Rules of Hooks: this can't be called after an early `return`).
   const { project } = useProject(requisition?.projectId ?? null);
+
+  const lineIdSet = new Set(lines.map((l) => l.id));
+  const comparedItems = claims.filter((c) => lineIdSet.has(c.materialRequirementId)).length;
+  const itemsNotCompared = lines.length - comparedItems;
 
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [confirmApprove, setConfirmApprove] = useState(false);
@@ -128,16 +134,22 @@ export function RequisitionDetail({ requisitionId, onEdit }: { requisitionId: st
       {requisition.status === "approved" && (
         <PermissionGuard permission="rfq:read">
           <div className="flex flex-wrap gap-2">
-            {rfqLookup && rfqLookup.items.length > 0 ? (
-              <Button variant="outline" onClick={() => router.push(`${ADMIN_ROUTES.rfqs}/${rfqLookup.items[0]!.id}`)}>
-                View RFQ
+            {rfqLookup && rfqLookup.items.map((rfqItem) => (
+              <Button key={rfqItem.id} variant="outline" onClick={() => router.push(`${ADMIN_ROUTES.rfqs}/${rfqItem.id}`)}>
+                View {rfqItem.rfqNumber}
               </Button>
-            ) : (
+            ))}
+            {itemsNotCompared > 0 && (
               <PermissionGuard permission="rfq:compare">
                 <Button variant="outline" onClick={() => router.push(`${ADMIN_ROUTES.rfqs}/new?requisitionId=${requisitionId}`)}>
-                  Create RFQ
+                  {comparedItems > 0 ? `Compare remaining ${itemsNotCompared} item${itemsNotCompared === 1 ? "" : "s"}` : "Create Quote Comparison"}
                 </Button>
               </PermissionGuard>
+            )}
+            {comparedItems > 0 && (
+              <p className="self-center text-sm text-ink-muted">
+                {comparedItems} of {lines.length} item{lines.length === 1 ? "" : "s"} in a quote comparison
+              </p>
             )}
           </div>
         </PermissionGuard>
@@ -243,7 +255,7 @@ export function RequisitionDetail({ requisitionId, onEdit }: { requisitionId: st
         onClose={() => setConfirmApprove(false)}
         onConfirm={handleApprove}
         title="Approve this requisition?"
-        description="This marks the requisition ready to move forward (RFQ Management, Part 9, picks up from here)."
+        description="This marks the requisition ready to move forward (Quote Comparison, Part 9, picks up from here)."
         confirmLabel="Approve"
         loading={decideStatus === "loading"}
         error={decideError}

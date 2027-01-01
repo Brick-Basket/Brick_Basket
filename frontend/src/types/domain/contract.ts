@@ -35,6 +35,7 @@
 // migration. Swap this union (and `contract-category-config.ts`) the
 // moment the client supplies a different/final list.
 export type ContractCategory =
+  | "all"
   | "civil"
   | "electrical"
   | "plumbing_sanitary"

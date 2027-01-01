@@ -21,7 +21,7 @@ function referenceLabel(
   contracts: { id: string; contractNumber: string }[],
 ): string {
   if (record.type === "purchase") {
-    return grns.find((g) => g.id === record.grnId)?.grnNumber ?? "—";
+    return grns.find((g) => g.id === record.grnId)?.grnNumber ?? (record.grnId ? "—" : "Service (no GRN)");
   }
   if (record.contractId) {
     return contracts.find((c) => c.id === record.contractId)?.contractNumber ?? "—";
@@ -74,6 +74,11 @@ export function GSTRTable({
             {r.source === "receipt" && (
               <span className="text-[11px] text-ink-muted" title="Generated automatically from the customer receipt — edit to adjust figures">
                 Auto from receipt
+              </span>
+            )}
+            {r.source === "invoice" && (
+              <span className="text-[11px] text-ink-muted" title="Service purchase (no GRN) generated automatically from the vendor invoice — edit to adjust figures">
+                Auto from service invoice
               </span>
             )}
             {r.source === "grn" && (

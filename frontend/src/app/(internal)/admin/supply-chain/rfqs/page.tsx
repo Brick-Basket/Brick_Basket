@@ -26,7 +26,7 @@ export default function AdminRFQsPage() {
       permission="rfq:read"
       fallback={
         <div className="p-6 md:p-8">
-          <ErrorState variant="forbidden" title="You don't have access to RFQ Management" />
+          <ErrorState variant="forbidden" title="You don't have access to Quote Comparison" />
         </div>
       }
     >
@@ -76,13 +76,13 @@ function AdminRFQsContent() {
     <div className="flex flex-col gap-6 p-6 md:p-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-heading text-2xl font-semibold text-ink">RFQ Management</h1>
+          <h1 className="font-heading text-2xl font-semibold text-ink">Quote Comparison</h1>
           <p className="text-sm text-ink-muted">Compare vendor quotes against ACE rates for each approved requisition, then finalize a vendor per line.</p>
         </div>
         <PermissionGuard permission="rfq:compare">
           <Button onClick={() => router.push(`${ADMIN_ROUTES.rfqs}/new`)}>
             <Plus className="h-4 w-4" aria-hidden />
-            New RFQ
+            New Quote Comparison
           </Button>
         </PermissionGuard>
       </div>
@@ -93,7 +93,7 @@ function AdminRFQsContent() {
 
           filename="rfqs"
 
-          sheetName="RFQs"
+          sheetName="Quote Comparisons"
 
           fetchRecords={() => rfqAdapter.list({ ...filters, page: 1, pageSize: 100000 }).then((r) => r.items as object[])}
 
@@ -110,10 +110,10 @@ function AdminRFQsContent() {
         </div>
       )}
 
-      {status === "error" && <ErrorState title="Could not load RFQs" description={error ?? undefined} onRetry={refetch} />}
+      {status === "error" && <ErrorState title="Could not load Quote Comparisons" description={error ?? undefined} onRetry={refetch} />}
 
       {status === "success" && result && result.items.length === 0 && (
-        <EmptyState title="No RFQs match these filters" description="Try clearing a filter, or create a new RFQ from an approved requisition." />
+        <EmptyState title="No Quote Comparisons match these filters" description="Try clearing a filter, or create a new quote comparison from an approved requisition." />
       )}
 
       {status === "success" && result && result.items.length > 0 && (

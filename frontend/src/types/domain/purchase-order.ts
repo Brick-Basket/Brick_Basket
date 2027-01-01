@@ -48,6 +48,8 @@ export interface PurchaseOrder {
   rfqId: string;
   /** Denormalized from the RFQ at creation time (never a live join) — see `docs/DATA_MODELS.md`'s field typing conventions. */
   requisitionId: string;
+  /** Every requisition the source comparison draws from (OPEN_QUESTIONS #105) — a PO can cover items from several. Older records: just `requisitionId`. */
+  requisitionIds?: string[];
   projectId: string;
   /** The single vendor this PO is issued to — every line item below was that vendor's selected quote on the source RFQ. */
   vendorId: string;

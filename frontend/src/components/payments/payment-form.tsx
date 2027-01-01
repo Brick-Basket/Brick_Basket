@@ -1,5 +1,6 @@
 "use client";
 
+import { getInvoiceTotal } from "@/components/payments/payment-math";
 import { useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -213,7 +214,7 @@ export function PaymentForm({
               const vendor = allVendors.find((v) => v.id === inv.vendorId);
               return (
                 <option key={inv.id} value={inv.id}>
-                  {inv.invoiceNumber} — {vendor?.tradeName ?? "Unknown vendor"} ({formatINR(inv.invoiceAmount)})
+                  {inv.invoiceNumber} — {vendor?.tradeName ?? "Unknown vendor"} ({formatINR(getInvoiceTotal(inv))} incl. tax)
                 </option>
               );
             })}

@@ -75,9 +75,12 @@ export interface CostToCompleteRow {
   projectId: string;
   category: ContractCategory;
   /**
-   * (A) — `Σ(ACEItem.rate × MaterialRequirement.quantity)` for this
-   * project/category's non-rejected requisition lines when any exist,
-   * else `CostEntry.budgetAmount`, else 0. See `originalEstimateSource`.
+   * (A) — this project/category's Project Cost Accounting budget
+   * (`CostEntry.budgetAmount`) when one exists, else the full Accepted
+   * Cost Estimate for the category (`Σ ACEItem.rate × ACEItem.quantity`),
+   * else 0. See `originalEstimateSource`. Same figure Project Cost
+   * Accounting shows — the owner's §8G example uses one set of numbers
+   * for both.
    */
   originalEstimate: number;
   /** Which source produced `originalEstimate` above, for the breakdown sheet's calculation-lineage display. */
@@ -101,9 +104,11 @@ export interface CostToCompleteRow {
   completedToDatePaid: number;
   /** Traced, non-rejected/non-draft `PurchaseOrder` line item value for this category (via `PurchaseOrder.rfqId` → `RFQLine.aceItemId` → `ACEItem.category`) — shown for transparency, not one of the five owner-named columns. */
   orderedTotal: number;
-  /** Ordered-but-not-yet-completed component of (C) — `max(0, orderedTotal − completedToDate)`. */
+  /** The Service/composite part of `orderedTotal` (ACE item `nature` = service) — the only part that can be "ordered but not yet completed" (owner §8G(c)(1)). Shown for transparency. */
+  orderedServiceTotal: number;
+  /** Ordered-but-not-yet-completed component of (C) — service/composite only: `max(0, orderedServiceTotal − invoiced service work)`. Supply is excluded per the owner's rule. */
   orderedNotCompleted: number;
-  /** Balance-to-be-ordered component of (C) — `max(0, originalEstimate − max(completedToDate, orderedTotal))`. */
+  /** Balance-to-be-ordered component of (C) — `max(0, originalEstimate − completedToDate − orderedNotCompleted)`: material still to procure plus service not yet ordered. */
   balanceToBeOrdered: number;
   /** (C) = `orderedNotCompleted + balanceToBeOrdered`. */
   balanceToComplete: number;

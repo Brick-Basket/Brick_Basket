@@ -168,8 +168,8 @@ export const CONSTRUCTION_PACKAGES: ConstructionPackage[] = [
   {
     slug: "essential",
     name: "Essential",
-    rateMin: 1399,
-    rateMax: 1399,
+    rateMin: 1599,
+    rateMax: 1599,
     coreFeatures:
       "Budgeting and execution via our web/app platform, Vastu-integrated planning, scheduled engineering visits, and competitive pricing.",
     bestFor: "Homeowners looking for a streamlined, reliable, and cost-effective approach to standard construction.",
@@ -541,8 +541,8 @@ export const PENDING_SERVICES: PublicService[] = [
 export const FEATURED_SERVICES: PublicService[] = CONFIRMED_SERVICES.slice(0, 5);
 
 export const HOME_STATS = [
-  { label: "Happy Customers", value: "500+" },
-  { label: "Projects Completed", value: "250+" },
+  { label: "Happy Customers", value: "100+" },
+  { label: "Projects Completed", value: "100+" },
   { label: "Years Industry Experience", value: "15+" },
   { label: "Quality Assurance", value: "100%" },
 ];
