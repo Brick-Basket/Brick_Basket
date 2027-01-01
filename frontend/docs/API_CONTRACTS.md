@@ -1079,7 +1079,7 @@ Response `200`: a single `BankTransaction`. `404` if not found.
 
 #### `POST /api/bank-transactions` — create — `finance:write`
 
-Request body (frontend type: `CreateBankTransactionInput`): every field of `BankTransaction` except `id`/`createdAt`/`updatedAt`, i.e. `{ paymentId?, mode ("bank"|"cash"), transactionDate, partyOrVendorCode, paymentAmount, invoiceNumber, accountNumber?, utrNumber?, projectId, yearOfExecution, state, city, taxAmount, tdsDetails?, gstin?, taxComponent?, itcApplicable, notes? }`. Backend responsibility: when `paymentId` is provided, rejects with `422` if that `Payment` doesn't exist; assigns `id`, both timestamps.
+Request body (frontend type: `CreateBankTransactionInput`): every field of `BankTransaction` except `id`/`createdAt`/`updatedAt`, i.e. `{ paymentId?, mode ("bank"|"cash"), direction ("paid"|"received"; when paymentId is given it must match that Payment: receipt → received, payment → paid, otherwise 422; see OPEN_QUESTIONS #107), transactionDate, partyOrVendorCode, paymentAmount, invoiceNumber, accountNumber?, utrNumber?, projectId, yearOfExecution, state, city, taxAmount, tdsDetails?, gstin?, taxComponent?, itcApplicable, notes? }`. Backend responsibility: when `paymentId` is provided, rejects with `422` if that `Payment` doesn't exist; assigns `id`, both timestamps.
 
 Response `201`: the created `BankTransaction`.
 
@@ -1093,7 +1093,7 @@ Errors (all BankTransaction endpoints): `401` unauthenticated, `403` missing per
 
 #### Bank & Cash ledger and cash balance (added 30 Dec 2026)
 
-`GET /api/bank-cash/ledger` — `finance:read` — merged list of manual entries and linked Payments & Receipts. Until this exists the frontend merges client-side from `GET /api/bank-transactions`, `GET /api/payments`, vendors, customers and invoices (`loadBankCashLedger`). Row shape: `{ id, source: "linked"|"manual", direction: "received"|"paid", mode: "bank"|"cash", date, party, reference, amount, projectId, yearOfExecution, state?, city?, taxAmount?, itcApplicable?, paymentId? }`. Rules: a `Payment` with `direction: "receipt"` is **received**, `"payment"` is **paid**; `Payment.mode` `cash` → cash, everything else → bank; a `BankTransaction` is always **paid** and, when it carries a `paymentId`, replaces that Payment's row. Optional query params the backend may add: `direction`, `mode`, `projectId`, `search`.
+`GET /api/bank-cash/ledger` — `finance:read` — merged list of manual entries and linked Payments & Receipts. Until this exists the frontend merges client-side from `GET /api/bank-transactions`, `GET /api/payments`, vendors, customers and invoices (`loadBankCashLedger`). Row shape: `{ id, source: "linked"|"manual", direction: "received"|"paid", mode: "bank"|"cash", date, party, reference, amount, projectId, yearOfExecution, state?, city?, taxAmount?, itcApplicable?, paymentId? }`. Rules: a `Payment` with `direction: "receipt"` is **received**, `"payment"` is **paid**; `Payment.mode` `cash` → cash, everything else → bank; a `BankTransaction` takes its own `direction` (`"paid"` or `"received"`; a record with no direction is read as paid) and, when it carries a `paymentId`, replaces that Payment's row. Optional query params the backend may add: `direction`, `mode`, `projectId`, `search`.
 
 `GET /api/bank-cash/overview` — `finance:read` — `{ cashBalance, bankBalance, totalReceipts, totalPayments, availableFunds, todayReceived, todayPaid }` (company-wide; formulas in DATA_MODELS.md → Bank & Cash ledger). Computed client-side today.
 

@@ -15,6 +15,7 @@ export const mockBankTransactions: BankTransaction[] = [
   {
     id: "bank_1",
     mode: "bank",
+    direction: "paid",
     transactionDate: "2026-07-28",
     paymentId: "pay_1",
     partyOrVendorCode: "300002",
@@ -37,6 +38,7 @@ export const mockBankTransactions: BankTransaction[] = [
   {
     id: "bank_2",
     mode: "bank",
+    direction: "paid",
     transactionDate: "2026-08-10",
     paymentId: "pay_2",
     partyOrVendorCode: "300002",
@@ -59,6 +61,7 @@ export const mockBankTransactions: BankTransaction[] = [
   {
     id: "bank_3",
     mode: "cash",
+    direction: "paid",
     transactionDate: "2026-08-14",
     partyOrVendorCode: "Local Hardware Store (Cash)",
     paymentAmount: 8_500,

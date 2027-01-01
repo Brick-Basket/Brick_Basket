@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLedger, computeOverview, filterLedger, paymentModeToLedgerMode, sortLedger, type LedgerLookups } from "@/lib/utils/bank-cash-ledger";
+import { buildLedger, computeOverview, filterLedger, ledgerRowToExportRecord, paymentModeToLedgerMode, sortLedger, type LedgerLookups } from "@/lib/utils/bank-cash-ledger";
 import type { BankTransaction } from "@/types/domain/bank-transaction";
 import type { CashBalanceEntry } from "@/types/domain/cash-balance";
 import type { Payment } from "@/types/domain/payment";
@@ -25,6 +25,7 @@ function tx(over: Partial<BankTransaction> & Pick<BankTransaction, "id" | "payme
     taxAmount: 0,
     itcApplicable: false,
     transactionDate: "2026-08-02",
+    direction: "paid",
     createdAt: "",
     updatedAt: "",
     ...over,
@@ -116,5 +117,32 @@ describe("bank-cash-ledger", () => {
     );
     expect(sortLedger(rows, "date", "desc").map((r) => r.id)).toEqual(["m2", "m1"]);
     expect(sortLedger(rows, "amount", "asc").map((r) => r.id)).toEqual(["m1", "m2"]);
+  });
+  it("treats a manual received entry as money in: row, chips, overview and export", () => {
+    const rows = buildLedger(
+      [
+        tx({ id: "r1", paymentAmount: 2500, mode: "bank", direction: "received", partyOrVendorCode: "Bank interest", invoiceNumber: "INT-DEC" }),
+        tx({ id: "r2", paymentAmount: 400, mode: "cash", direction: "received", transactionDate: "2026-08-05" }),
+        tx({ id: "m1", paymentAmount: 500, mode: "cash" }),
+      ],
+      [],
+      lookups,
+    );
+    expect(rows.find((r) => r.id === "r1")).toMatchObject({ source: "manual", direction: "received", mode: "bank", amount: 2500 });
+    expect(filterLedger(rows, { directions: ["received"] }).map((r) => r.id).sort()).toEqual(["r1", "r2"]);
+    expect(filterLedger(rows, { directions: ["received"], modes: ["cash"] }).map((r) => r.id)).toEqual(["r2"]);
+    const o = computeOverview(rows, cash, "2026-08-05");
+    expect(o.bankBalance).toBe(2500);
+    expect(o.cashBalance).toBe(100_000 + 400 - 500);
+    expect(o.totalReceipts).toBe(2900);
+    expect(o.totalPayments).toBe(500);
+    expect(o.todayReceived).toBe(400);
+    expect(ledgerRowToExportRecord(rows.find((r) => r.id === "r1")!)).toMatchObject({ direction: "received", source: "manual" });
+  });
+
+  it("reads a manual entry saved without a direction as paid", () => {
+    const legacy = tx({ id: "old", paymentAmount: 100, mode: "bank" });
+    delete (legacy as Partial<BankTransaction>).direction;
+    expect(buildLedger([legacy], [], lookups)[0]).toMatchObject({ direction: "paid" });
   });
 });

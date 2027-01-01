@@ -20,6 +20,9 @@
 /** How the money moved — "Bank" (through a bank account) or "Cash" (physical cash). Owner Final Query: Bank (Black) / Cash (Black) filters. */
 export type BankCashMode = "bank" | "cash";
 
+/** Which way the money moved. Manual entries can be either; linked rows take it from their Payment. */
+export type BankCashDirection = "received" | "paid";
+
 export interface BankTransaction {
   id: string;
   /** Optional cross-link → `Payment.id` — see header comment. */
@@ -30,6 +33,14 @@ export interface BankTransaction {
    * existed are read as "bank". See `docs/OPEN_QUESTIONS.md` #106.
    */
   mode: BankCashMode;
+  /**
+   * Money paid out or received. **FRONTEND IMPLEMENTATION DECISION** — the owner says Received
+   * is "payments received and linked to the respective customer", so manual entries were first
+   * paid-only; a manual "received" (refund, interest, material sale, advance before a contract
+   * is accepted) was added on request. Records saved before this field existed are read as "paid".
+   * See `docs/OPEN_QUESTIONS.md` #106 / #107.
+   */
+  direction: BankCashDirection;
   /** Date the money moved (YYYY-MM-DD). Needed for "today" figures and the ledger's Date column. */
   transactionDate: string;
   /** "Party/vendor code" — free text, not a `Vendor.id` reference (the owner's field list names a code, not a relational lookup). */

@@ -1,5 +1,20 @@
 # Changelog
 
+## Bank & Cash: manual entries can now be money received, not only paid (1 Jan 2027)
+
+Follow-up to the Bank & Cash round (OPEN_QUESTIONS #106a): the owner's list allows receipts that have no customer contract behind them (bank interest, a refund from a vendor, a material sale, an advance), so Add Entry now takes either direction.
+
+| Before | Now |
+|---|---|
+| Every manual entry was money paid out. Money received came only from customer receipts in Payments & Receipts. | Add Entry has a "Type" field: Money paid out or Money received. Choosing received changes the labels to "Received Through", "Received From (customer or party)", "Amount Received (₹)" and "Reference (receipt, cheque or note)". |
+| An entry linked to a Payment could still be typed as a different direction. | When a Payment is linked, Type is read-only ("Follows the linked payment") so the entry can never disagree with it. |
+| Overview counted manual entries only as payments. | A manual received entry adds to Total Receipts, to the Bank or Cash balance by its mode (bank: bank balance; cash: cash balance), to Available Funds, and to "Today: received" when dated today. Shows green "+" under the Received chip. |
+| Older saved entries had no direction. | They are read as paid, so no existing figure changes. |
+
+Files: `bank-transaction.ts` (`BankCashDirection`, `direction`), `bank-cash-ledger.ts`, `bank-adapter.ts` (legacy normalizer), `bank-transactions.ts` (seed), `bank-transaction-form.tsx`, `bank-cash/page.tsx`, `bank-cash-ledger.test.ts`.
+
+Checks: `tsc --noEmit` clean; 160/160 tests (2 new: received row, chips, overview maths and export; legacy entry reads as paid). In the running app: a manual ₹2,500 bank "received" entry showed under the Received chip only (not under Paid), Total Bank Balance, Total Receipts and Total Available Funds each rose by ₹2,500 and the bank tile showed "Today: ₹2,500 received · ₹0 paid". Open questions: OPEN_QUESTIONS #106a (resolved) and #107.
+
 ## Bank & Cash: linked payments + manual entries, filters, cash balance and overview (30 Dec 2026)
 
 Owner asked that Bank & Cash support both linked payments and manual entries, add Received / Paid / Bank / Cash filters beside the search bar, take the cash balance manually (date, value, source), and show a Cash & Bank Overview.

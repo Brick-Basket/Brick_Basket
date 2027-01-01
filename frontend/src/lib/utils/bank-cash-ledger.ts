@@ -1,4 +1,4 @@
-import type { BankCashMode, BankTransaction } from "@/types/domain/bank-transaction";
+import type { BankCashDirection, BankCashMode, BankTransaction } from "@/types/domain/bank-transaction";
 import type { CashBalanceEntry } from "@/types/domain/cash-balance";
 import type { Payment, PaymentMode } from "@/types/domain/payment";
 
@@ -10,10 +10,9 @@ import type { Payment, PaymentMode } from "@/types/domain/payment";
  *    (money paid to a vendor against an invoice, money received from a
  *    customer against a contract). Read-only here; edited in Payments & Receipts.
  *  - **Manual entries** — `BankTransaction` records typed in by hand
- *    (including small purchases with no Payment behind them). These are
- *    always money going out ("Paid"); money coming in is only ever a linked
- *    customer receipt, per the owner's "Received: payments received and
- *    linked to the respective customer".
+ *    (including small purchases with no Payment behind them). Each is either
+ *    money paid out or money received (refund, interest, material sale…);
+ *    customer receipts against contracts still come in as linked rows.
  *
  * A manual entry that references a `paymentId` replaces that Payment's
  * derived row (its richer tax/UTR/GSTIN detail wins) so nothing is counted twice.
@@ -21,7 +20,7 @@ import type { Payment, PaymentMode } from "@/types/domain/payment";
  * Pure functions only — no adapters, no React — so the maths is unit-tested
  * (`bank-cash-ledger.test.ts`).
  */
-export type LedgerDirection = "received" | "paid";
+export type LedgerDirection = BankCashDirection;
 export type LedgerSource = "linked" | "manual";
 
 export interface LedgerRow {
@@ -64,7 +63,7 @@ export function buildLedger(transactions: BankTransaction[], payments: Payment[]
   const manual: LedgerRow[] = transactions.map((t) => ({
     id: t.id,
     source: "manual",
-    direction: "paid",
+    direction: t.direction ?? "paid",
     mode: t.mode,
     date: t.transactionDate,
     party: t.partyOrVendorCode,

@@ -162,7 +162,7 @@ function AdminBankCashContent() {
       {status === "success" && data && (
         <section className="flex flex-col gap-2" aria-label="Cash balance additions">
           <h2 className="font-heading text-lg font-semibold text-ink">Cash Balance Additions</h2>
-          <p className="text-xs text-ink-muted">Cash is added manually — date, value and source of money. Cash receipts and cash payments above adjust it automatically.</p>
+          <p className="text-xs text-ink-muted">Cash is added manually — date, value and source of money. Cash received and cash paid above (linked or manual) adjust it automatically.</p>
           <CashBalanceList entries={data.cashAdditions} />
         </section>
       )}
@@ -171,7 +171,7 @@ function AdminBankCashContent() {
         open={showForm}
         onClose={closeForm}
         title={editingTransaction ? "Edit Bank & Cash Entry" : "Add Bank & Cash Entry"}
-        description="A manual payment entry (money paid out). Receipts from customers come in automatically from Payments & Receipts."
+        description="A manual entry for money paid out or received. Customer receipts against contracts and vendor payments come in automatically from Payments & Receipts."
       >
         <BankTransactionForm
           mode={editingTransaction ? "edit" : "create"}

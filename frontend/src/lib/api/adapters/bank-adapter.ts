@@ -55,10 +55,11 @@ export interface BankTransactionAdapter {
 class MockBankTransactionAdapter implements BankTransactionAdapter {
   private _items = persisted<BankTransaction>("bank.items", mockBankTransactions);
   private get items(): BankTransaction[] {
-    // Records saved in a browser before `mode`/`transactionDate` existed are read as bank entries on their creation day.
+    // Records saved in a browser before `mode`/`transactionDate` existed are read as bank entries on their creation day; records saved before `direction` existed are read as paid.
     return this._items.get().map((t) => ({
       ...t,
       mode: t.mode ?? "bank",
+      direction: t.direction ?? "paid",
       transactionDate: t.transactionDate ?? t.createdAt.slice(0, 10),
     }));
   }
