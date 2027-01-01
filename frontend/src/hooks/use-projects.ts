@@ -216,3 +216,47 @@ export function useProjectProgressLog(projectId: string | null) {
 
   return { status, entries, refetch };
 }
+
+/** Archive a project (hidden from pickers and the default list; reversible). `reason` is required. */
+export function useArchiveProject() {
+  const [status, setStatus] = useState<Status>("idle");
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = useCallback(async (id: string, reason: string, actor: ProjectActor) => {
+    setStatus("loading");
+    setError(null);
+    try {
+      const result = await projectsAdapter.archive(id, reason, actor);
+      setStatus("success");
+      return result;
+    } catch (e) {
+      setStatus("error");
+      setError(e instanceof Error ? e.message : "Could not archive the project. Please try again.");
+      return null;
+    }
+  }, []);
+
+  return { submit, status, error };
+}
+
+/** Bring an archived project back. */
+export function useRestoreProject() {
+  const [status, setStatus] = useState<Status>("idle");
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = useCallback(async (id: string, actor: ProjectActor) => {
+    setStatus("loading");
+    setError(null);
+    try {
+      const result = await projectsAdapter.restore(id, actor);
+      setStatus("success");
+      return result;
+    } catch (e) {
+      setStatus("error");
+      setError(e instanceof Error ? e.message : "Could not restore the project. Please try again.");
+      return null;
+    }
+  }, []);
+
+  return { submit, status, error };
+}

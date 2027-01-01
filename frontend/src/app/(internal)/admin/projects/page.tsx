@@ -13,6 +13,8 @@ import { ErrorState } from "@/components/domain/error-state";
 import { LoadingSkeleton } from "@/components/domain/loading-skeleton";
 import { PermissionGuard } from "@/components/shell/permission-guard";
 import { useProjects } from "@/hooks/use-projects";
+import { useProjectContext } from "@/components/providers/project-provider";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useContracts } from "@/hooks/use-contracts";
 import { useCustomers } from "@/hooks/use-customers";
 import { ProjectCard } from "@/components/projects/project-card";
@@ -53,6 +55,9 @@ function AdminProjectsContent() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<ProjectStatus | "">("");
   const [formOpen, setFormOpen] = useState(false);
+  // Archived projects are hidden unless asked for (docs/OPEN_QUESTIONS.md #108).
+  const [includeArchived, setIncludeArchived] = useState(false);
+  const { refreshProjects } = useProjectContext();
 
   const { status, error, projects, refetch } = useProjects();
   const { customers } = useCustomers();
@@ -64,11 +69,13 @@ function AdminProjectsContent() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return projects.filter((p) => {
+      if (!includeArchived && p.archivedAt) return false;
       if (statusFilter && (p.status ?? "planning") !== statusFilter) return false;
       if (!q) return true;
       return p.name.toLowerCase().includes(q) || p.location.toLowerCase().includes(q);
     });
-  }, [projects, search, statusFilter]);
+  }, [projects, search, statusFilter, includeArchived]);
+  const archivedCount = useMemo(() => projects.filter((p) => p.archivedAt).length, [projects]);
 
   return (
     <>
@@ -107,6 +114,10 @@ function AdminProjectsContent() {
               </option>
             ))}
           </Select>
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
+            <Checkbox checked={includeArchived} onChange={(e) => setIncludeArchived(e.target.checked)} />
+            Include archived{archivedCount > 0 ? ` (${archivedCount})` : ""}
+          </label>
         </div>
 
         {status === "loading" && (
@@ -143,6 +154,7 @@ function AdminProjectsContent() {
           onSuccess={(created) => {
             setFormOpen(false);
             refetch();
+            refreshProjects();
             router.push(`${ADMIN_ROUTES.projects}/${created.id}`);
           }}
         />

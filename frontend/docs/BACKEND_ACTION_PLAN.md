@@ -12,7 +12,7 @@ Every phase below names its exit criteria and the doc(s) to consult for detail. 
 
 1. Read `docs/BACKEND_CLAUDE_HANDOFF.md` in full, start to finish — it's written specifically so this is the only doc you need before opening anything else.
 2. Read the owner's own original requirement documents (named in that doc's §3 — the Master Frontend Prompt, the Requirements Reconciliation Report, the Owner Requirements Screenshots) directly. The handoff doc summarizes them; it never replaces them as the source of truth.
-3. Read `docs/OPEN_QUESTIONS.md` in full (65 entries as of this plan). Sort them into three buckets before writing any code:
+3. Read `docs/OPEN_QUESTIONS.md` in full (108 entries as of 1 Jan 2027; triaged in the handover plan, section 8). Sort them into three buckets before writing any code:
    - **Blocking** — a real decision is needed before the relevant module can be built at all (the standout example: §6 Authentication is "entirely unconfirmed," `docs/OPEN_QUESTIONS.md` #7 — no password strategy, no session shape, nothing to build against yet).
    - **Safe-to-proceed-provisionally** — the frontend already made a reasonable interim call (e.g. most `docs/VALIDATION_RULES.md` rules) and building against it now, flagged the same way, is lower-risk than blocking on it.
    - **Deferred** — genuinely fine to leave open past initial launch (e.g. #17's placeholder production domain).
@@ -27,7 +27,7 @@ Every phase below names its exit criteria and the doc(s) to consult for detail. 
 
 **Goal**: the two things every other module depends on — the database and real authentication/authorization — exist and are independently testable, before any business-module endpoint is built.
 
-1. **Database schema.** Build every table in `docs/DATA_MODELS.md`, using `src/types/domain/*.ts` (34 files) as the authoritative field-level shape — that's the same ground truth `docs/openapi.yaml`'s 96 component schemas were generated from, so schema, types, and OpenAPI spec should never disagree. Pay particular attention to:
+1. **Database schema.** Build every table in `docs/DATA_MODELS.md`, using `src/types/domain/*.ts` (38 files) as the authoritative field-level shape — that's the same ground truth `docs/openapi.yaml`'s 101 component schemas were generated from, so schema, types, and OpenAPI spec should never disagree. Pay particular attention to:
    - The two deepest relationship chains named in handoff §9 (Requisition→RFQ→PO→GRN→MRC/GSTR, and the Cost-to-Complete 4-adapter join) — get the foreign keys and indexes right here, before any endpoint calls them.
    - The three pure-aggregate entities that get **no table at all** (`CostToCompleteSummary`, `AppNotification`, `OpsMetric` — handoff §17) — don't build tables for these; they're computed from other tables' data at read time (or via a cached/materialized view later, per that section's own recommendation).
    - The new, deliberately-unbuilt `ConstructionPackage`/`PackageComparisonRow`/`EstimatorConfig` shape in `docs/DATA_MODELS.md` — **skip this in Phase 1**; see Phase 6 below for why it's handled separately.
@@ -42,7 +42,7 @@ Every phase below names its exit criteria and the doc(s) to consult for detail. 
 
 ## Phase 2 — Core modules, in dependency order
 
-**Goal**: build and expose the 83 documented endpoints (handoff §10, full detail in `docs/API_CONTRACTS.md` and `docs/openapi.yaml`), in an order where each module's dependencies already exist by the time you build it.
+**Goal**: build and expose the documented endpoints (139 operations in `docs/openapi.yaml` today; eight modules are still missing from it — complete the file in Phase 0, see `docs/handover/README.md`) (handoff §10, full detail in `docs/API_CONTRACTS.md` and `docs/openapi.yaml`), in an order where each module's dependencies already exist by the time you build it.
 
 Build in this order — it follows the actual `references`/composition chain each adapter's own code calls, not `docs/API_CONTRACTS.md`'s reading order (that document's own `docs/API_INTEGRATION_GUIDE.md` companion makes the same distinction for the frontend-swap direction; this is the equivalent for building from zero):
 
@@ -58,7 +58,7 @@ Build in this order — it follows the actual `references`/composition chain eac
 
 **For every module above**, before marking it done: re-check its section of `docs/VALIDATION_RULES.md` (field-level rules to re-implement server-side), `docs/STATUS_DEFINITIONS.md` (if it has a status enum), `docs/WORKFLOWS.md` (if it participates in a cross-module chain), and whether it has a dedicated audit-log entity per handoff §18's module-by-module list (only Contract, Requisition, Purchase Order, and Lead do — don't add one elsewhere by default).
 
-**Exit criteria**: all 83 documented endpoints respond correctly against the request/response schemas in `docs/openapi.yaml`, every status-machine module rejects an invalid transition with `409`, and the three aggregate endpoints in step 9 return correct numbers when queried against real data produced by steps 1–8.
+**Exit criteria**: all documented endpoints respond correctly against the request/response schemas in `docs/openapi.yaml`, every status-machine module rejects an invalid transition with `409`, and the three aggregate endpoints in step 9 return correct numbers when queried against real data produced by steps 1–8.
 
 ---
 
@@ -88,7 +88,7 @@ These don't belong to any one module, so they're easy to under-build if left imp
 
 ## Phase 5 — Testing
 
-`docs/TESTING.md` is honest that **no component or end-to-end test infrastructure exists in this repository at all** — 17 existing test files cover pure math, the REST-client foundation, and 11 named adapter workflows against the mock, and that's the actual ceiling of pre-built test coverage. This is genuinely new ground for whoever builds the backend, not a gap to blame on the frontend build:
+`docs/TESTING.md` is honest that **no component or browser end-to-end tests exist in this repository** — 24 existing test files (169 tests) cover pure math, the REST-client foundation, and 11 named adapter workflows against the mock, and that's the actual ceiling of pre-built test coverage. This is genuinely new ground for whoever builds the backend, not a gap to blame on the frontend build:
 
 1. Stand up a real integration-test suite against the actual backend (not the mock) for at least the same 11 workflows `docs/TESTING.md` already names for the mock (Contract accept/decline, Requisition approve/reject, RFQ→comparison→finalize, PO's two-level approval, Store MR's full lifecycle, the three DPR/Schedule interactions, GRN's receipt constraints, MRC issue/response, Cost-to-Complete's core derivation) — these are the workflows most likely to have a real bug the mock's simplicity hid.
 2. Add authorization tests specifically: for each `PermissionKey`, confirm a request without it gets `403`, and for customer-scoping, confirm cross-customer access genuinely fails (Phase 1, step 4) — these are exactly the two things a mock adapter architecturally cannot test, since it never enforced them.
@@ -114,10 +114,18 @@ This is intentionally its own phase, separate from Phase 2, because — unlike e
 2. Confirm `docs/ENVIRONMENT_VARIABLES.md` is current for the real deployment (production API base URL, the real domain replacing the current placeholder per `docs/OPEN_QUESTIONS.md` #17, any secrets — none exist in the frontend today and none should be added as `NEXT_PUBLIC_*`).
 3. Run the Phase 5 test suite against a production-like environment, not just locally.
 4. Sign off the Phase 4 Integration Checklist one final time in the actual production configuration.
-5. Update `docs/CHANGELOG.md` and `docs/OPEN_QUESTIONS.md` with the outcome of every question this build resolved — close them out explicitly rather than leaving them stale once the real answer exists. This is the same discipline the frontend build held itself to throughout (every one of its 65 open questions is logged rather than silently assumed); the backend build inherits that discipline, it doesn't get a pass on it.
+5. Update `docs/CHANGELOG.md` and `docs/OPEN_QUESTIONS.md` with the outcome of every question this build resolved — close them out explicitly rather than leaving them stale once the real answer exists. This is the same discipline the frontend build held itself to throughout (every one of its 108 open questions is logged rather than silently assumed); the backend build inherits that discipline, it doesn't get a pass on it.
 
 ---
 
 ## Ongoing discipline, after go-live
 
 `docs/OPEN_QUESTIONS.md` is a living document, not a one-time checklist. The single rule that produced a frontend build the backend team could hand off to at all was: **never silently resolve an open question elsewhere in code without a corresponding row update in that file.** Keep that rule alive on the backend side of this project too — an assumption made once during a rushed sprint and never written down is exactly how a project like this one accumulates undocumented debt the next team has to rediscover the hard way.
+
+---
+
+## Security gates and handover (added 1 Jan 2027)
+
+Read `docs/SECURITY_REQUIREMENTS.md` before Phase 1 and treat it as part of every phase's exit criteria. The short form: Phase 1 is not done until sign-in (Argon2id, two-factor for staff), server-side sessions, deny-by-default permission guards, the customer-isolation filter and the audit log exist and have tests; Phase 2 modules each need contract, permission, customer-isolation and status-transition tests; Phase 5 includes an OWASP ASVS Level 2 review, dependency/secret/static scans and a backup restore drill; Phase 7 does not start until the go-live checklist in the handover plan is fully ticked.
+
+Phase 0 also includes completing `docs/openapi.yaml` for the modules it does not yet cover (listed in `docs/handover/README.md`), and the owner decisions in the handover plan's section 8 (decisions 1 to 4 before Phase 1).

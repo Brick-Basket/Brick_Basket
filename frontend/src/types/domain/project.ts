@@ -72,6 +72,21 @@ export interface Project {
   expectedCompletionDate?: string;
   /** Staff id (from `assignableStaffDirectory()`) of the engineer/PM assigned to run this project day-to-day. `undefined` means unassigned. */
   assignedEngineerId?: string;
+
+  // --- Archive fields (added 1 Jan 2027, "Project edit / archive / delete"
+  // pass). FRONTEND IMPLEMENTATION DECISION, not owner-confirmed — see
+  // docs/OPEN_QUESTIONS.md #108. An archived project is hidden from the
+  // topbar project selector and the default Projects list, but stays in
+  // every historical record and report that references it, and can be
+  // restored. It is NOT a lifecycle status: `status` keeps whatever it was.
+
+  /** ISO timestamp. Present only while the project is archived. */
+  archivedAt?: string;
+  /** Staff id of whoever archived it. */
+  archivedBy?: string;
+  archivedByName?: string;
+  /** Required free-text reason given when archiving. */
+  archiveReason?: string;
 }
 
 /** A project's lifecycle stage — FRONTEND IMPLEMENTATION DECISION, this pass. Not owner-confirmed; revisit once a real Project API defines its own status machine. */

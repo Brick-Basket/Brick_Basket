@@ -4,7 +4,7 @@ import { CustomerLink } from "@/components/customers/customer-link";
 import { useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Camera, FileText, LayoutGrid, Wallet } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowLeft, Camera, FileText, LayoutGrid, Pencil, Trash2, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
@@ -22,6 +22,8 @@ import { CONTRACT_STATUS_CONFIG } from "@/components/contracts/contract-status-c
 import { useSession } from "@/components/providers/auth-provider";
 import { useProjectContext } from "@/components/providers/project-provider";
 import { useProject, useUpdateProject } from "@/hooks/use-projects";
+import { useProjectLinks } from "@/hooks/use-project-lifecycle";
+import { ArchiveProjectDialog, DeleteProjectDialog, EditProjectDialog, useRestoreAction } from "@/components/projects/project-lifecycle-dialogs";
 import { useCustomer } from "@/hooks/use-customers";
 import { useContracts } from "@/hooks/use-contracts";
 import { usePayments } from "@/hooks/use-payments";
@@ -89,10 +91,23 @@ function ProjectDetailContent({ projectId, onBack }: { projectId: string; onBack
   // this one's — confusing, and indistinguishable from a broken link.
   // Syncing the shared selection to this project before navigating fixes
   // it for every entry point off this page, not just this one link.
-  const { setSelectedId: setGlobalProjectId } = useProjectContext();
+  const { setSelectedId: setGlobalProjectId, refreshProjects } = useProjectContext();
   const { status, error, project, refetch } = useProject(projectId);
   const { customer } = useCustomer(project?.customerId ?? null);
   const { submit: updateProject } = useUpdateProject();
+
+  // Edit / archive / delete (docs/OPEN_QUESTIONS.md #108). The "what is linked
+  // to this project" check is only run while the Edit or Delete dialog is
+  // open — it asks ~20 adapters, so it is not done on every page view.
+  const [editOpen, setEditOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const { links } = useProjectLinks(editOpen || deleteOpen ? projectId : null);
+  const afterChange = () => {
+    refetch();
+    refreshProjects();
+  };
+  const { restore, restoring, restoreError } = useRestoreAction(afterChange);
 
   const { result: contractsResult } = useContracts({ page: 1, pageSize: CONTRACTS_PAGE_SIZE });
   const allContracts = contractsResult?.items ?? [];
@@ -156,9 +171,11 @@ function ProjectDetailContent({ projectId, onBack }: { projectId: string; onBack
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="font-heading text-2xl font-semibold text-ink">{project.name}</h1>
             <StatusBadge status={project.status ?? "planning"} config={PROJECT_STATUS_CONFIG} />
+            {project.archivedAt && <Badge variant="warning">Archived</Badge>}
           </div>
           <p className="text-sm text-ink-muted">{project.location}</p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
         <PermissionGuard permission="projects:write">
           <div className="flex items-center gap-2">
             <Select
@@ -184,9 +201,49 @@ function ProjectDetailContent({ projectId, onBack }: { projectId: string; onBack
                 </option>
               ))}
             </Select>
+            <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
+              <Pencil className="h-4 w-4" aria-hidden />
+              Edit Project
+            </Button>
           </div>
         </PermissionGuard>
+        <PermissionGuard permission="projects:archive">
+          {project.archivedAt ? (
+            <Button variant="outline" size="sm" onClick={() => restore(projectId)} disabled={restoring}>
+              <ArchiveRestore className="h-4 w-4" aria-hidden />
+              Restore
+            </Button>
+          ) : (
+            <Button variant="outline" size="sm" onClick={() => setArchiveOpen(true)}>
+              <Archive className="h-4 w-4" aria-hidden />
+              Archive
+            </Button>
+          )}
+        </PermissionGuard>
+        <PermissionGuard permission="projects:delete">
+          <Button variant="outline" size="sm" onClick={() => setDeleteOpen(true)}>
+            <Trash2 className="h-4 w-4" aria-hidden />
+            Delete
+          </Button>
+        </PermissionGuard>
+        </div>
       </div>
+
+      {project.archivedAt && (
+        <div className="rounded-md border border-warning/30 bg-warning/5 px-4 py-3 text-sm text-ink">
+          <p className="font-medium">This project is archived.</p>
+          <p className="text-ink-muted">
+            Archived {formatDate(project.archivedAt)}
+            {project.archivedByName ? ` by ${project.archivedByName}` : ""}
+            {project.archiveReason ? ` — ${project.archiveReason}` : ""}. It is hidden from the project selector and the default Projects list, but all its records are kept.
+          </p>
+        </div>
+      )}
+      {restoreError && (
+        <p role="alert" className="text-sm text-error">
+          {restoreError}
+        </p>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Card className="p-4">
@@ -241,7 +298,15 @@ function ProjectDetailContent({ projectId, onBack }: { projectId: string; onBack
           </Card>
 
           <Card className="flex flex-col gap-2 p-5">
-            <p className="font-heading text-base font-semibold text-ink">Technical Specs</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-heading text-base font-semibold text-ink">Technical Specs</p>
+              <PermissionGuard permission="projects:write">
+                <Button variant="ghost" size="sm" onClick={() => setEditOpen(true)}>
+                  <Pencil className="h-3.5 w-3.5" aria-hidden />
+                  Edit
+                </Button>
+              </PermissionGuard>
+            </div>
             <div className="flex flex-col gap-1 text-sm text-ink-muted">
               <p>Plot Size: {project.plotSizeSqft ? `${project.plotSizeSqft.toLocaleString("en-IN")} sq.ft` : "—"}</p>
               <p>Built-up Area: {project.builtUpAreaSqft ? `${project.builtUpAreaSqft.toLocaleString("en-IN")} sq.ft` : "—"}</p>
@@ -371,6 +436,19 @@ function ProjectDetailContent({ projectId, onBack }: { projectId: string; onBack
           </Button>
         </div>
       )}
+
+      <EditProjectDialog open={editOpen} onClose={() => setEditOpen(false)} project={project} links={links} onSaved={afterChange} />
+      <ArchiveProjectDialog open={archiveOpen} onClose={() => setArchiveOpen(false)} project={project} onDone={afterChange} />
+      <DeleteProjectDialog
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        project={project}
+        links={links}
+        onDeleted={() => {
+          refreshProjects();
+          router.push(ADMIN_ROUTES.projects);
+        }}
+      />
     </div>
   );
 }

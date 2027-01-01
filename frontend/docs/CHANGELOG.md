@@ -1,5 +1,31 @@
 # Changelog
 
+## Progress photos now open full size (1 Jan 2027)
+
+Clicking a photo or video under Progress Photographs (Customer detail), or in the Site Updates detail panel and the contract progress view, did nothing: the tiles were plain pictures with no viewer behind them. They now open a full-size viewer with Previous/Next buttons, left/right arrow keys, the caption and a count (for example 2 / 6), and close with the X, a click outside, or Escape. Videos open with playback controls. Tiles that have no file on record stay non-clickable and keep their "No file on record" note. Escape closes only the viewer, not the side panel under it. The small preview grid inside each Site Updates feed card is left as it was, because the whole card already opens the update's detail panel, where the photos can be enlarged. One shared component (`site-update-media-grid.tsx`) covers every place photos appear. Typecheck clean; there are no component tests in this repository, so the viewer itself is not covered by one, and it has not yet been clicked through in a browser.
+
+## Projects: full edit, archive / restore, and guarded delete (1 Jan 2027)
+
+The Projects screen had no way to delete a project and no way to edit most of its details. Both were real gaps, and both are now closed. Decisions are recorded as Open Question #108.
+
+**Edit Project.** The project page has an "Edit Project" button (and an "Edit" button on the Technical Specs card) that opens one form for every detail: name, location, customer, status, engineer, plot size, built-up area, start date and expected completion. This works for projects created from an accepted contract too, so Plot Size, Built-up Area, Start Date and Expected Completion can now be filled in there. Once any record (contract, payment, invoice, requisition and so on) is linked to the project, the Customer field is locked so records cannot end up under the wrong customer. The expected completion date cannot be before the start date.
+
+**Archive and Restore.** Admin-only. Archiving asks for a reason, hides the project from the project selector, the default Projects list and the contract form's project picker, and keeps all its records and history. The Projects list has an "Include archived" checkbox; an archived project shows an "Archived" badge and a banner with the date, person and reason, and can be restored at any time. Archiving is not a status, so the project's own status is untouched. Customers still see their own archived projects.
+
+**Delete.** Admin-only, and only when nothing at all is linked to the project (21 kinds of record are checked). Otherwise the dialog lists what is linked and points to Archive instead. When nothing is linked the admin must type the project name to confirm. The real backend must answer `DELETE /api/projects/:id` with 409 when anything references the project.
+
+New permissions: `projects:archive` and `projects:delete` (admin only; now 58 permission keys). New files: `project-lifecycle.ts`, `use-project-lifecycle.ts`, `project-lifecycle-dialogs.tsx` and a 6-test suite. The project selector now refreshes right after a project is created or edited.
+
+Verified: typecheck clean; 169 tests pass in 24 files (163 before). Not verified in a browser: the running local dev server did not pick up changes made from the assistant's side, so the buttons should be checked once the dev server is restarted or on the Vercel preview. Lint could not finish on the mounted drive inside the time limit.
+
+## Backend handover package: documents corrected and security requirements added (1 Jan 2027)
+
+An audit of whether the documents are ready for a backend handover found the handoff files had gone stale and lacked a security specification. Documentation only; no code changed.
+
+Fixed: `BACKEND_CLAUDE_HANDOFF.md` and `BACKEND_ACTION_PLAN.md` now state the real counts (33 adapters, 38 typed domain files, 139 operations on 89 paths, 101 schemas, 107 open questions, 163 tests in 23 files) and no longer say there is no test infrastructure; a screen-name-to-code-name glossary and a handover note were added. `TESTING.md` status updated. `ENVIRONMENT_VARIABLES.md` now lists the planned backend variables. New files: `SECURITY_REQUIREMENTS.md` (OWASP ASVS Level 2 and India DPDP controls) and `handover/README.md` (reading order, known gaps, kickoff prompt), plus the handover plan PDF and Word file in `handover/`.
+
+Not fixed, flagged for the owner: `openapi.yaml` still omits eight modules (planned for phase 0); the repository is public and holds internal material and old zip files; stale `CHANGELOG-1.md` and `OPEN_QUESTIONS-1.md` copies remain.
+
 ## Vercel build fix: one lint error in the phone helper (1 Jan 2027)
 
 The pull request's Vercel build failed ("Failed to compile") on a single lint error, not on any behaviour: in `src/lib/utils/phone.ts`, `nationalDigits` declared `let value = raw.trim()` but never reassigned it, which the `prefer-const` rule treats as an error in a production build (`tsc` and the tests do not run that rule, so neither caught it). It is now `const`. No behaviour change; the phone tests still pass (5/5). The same log also lists warnings (unused `UomSelect`/`normalizeUom` imports in six form files, and an unused eslint-disable in `export-xlsx.ts`); those do not fail the build and are left for a later tidy-up.

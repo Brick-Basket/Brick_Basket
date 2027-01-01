@@ -40,6 +40,12 @@ import { mockProjects } from "@/data/mock/projects";
  *   PATCH  /api/projects/:id                   — edit progressPercentage (customers:write) — a real backend should write the audit-log entry server-side, transactionally, as part of this same request
  *   GET    /api/projects/:id/progress-log      — this project's progressPercentage audit trail (customers:read)
  *
+ * Added 1 Jan 2027 ("Project edit / archive / delete" pass, docs/OPEN_QUESTIONS.md #108):
+ *   PATCH  /api/projects/:id                   — now also edits name, location, customer, status, areas, dates, engineer (projects:write)
+ *   POST   /api/projects/:id/archive           — body { reason } — hides the project from pickers and the default list (projects:archive)
+ *   POST   /api/projects/:id/restore           — clears the archive fields (projects:archive)
+ *   DELETE /api/projects/:id                   — permanent delete (projects:delete). A real backend MUST answer 409 when ANY record references the project; the mock cannot enforce that here without a circular import, so `project-lifecycle.ts` does the check in front of `remove()`.
+ *
  * Migrating the 69 existing `mockProjects` import sites onto this hook is
  * tracked as a scoped follow-up (docs/OPEN_QUESTIONS.md #44) — not done in
  * this pass for every call site, since a blind mechanical edit across ~70
@@ -65,6 +71,15 @@ export interface ProjectsAdapter {
   update(id: string, patch: UpdateProjectInput, actor: ProjectActor): Promise<Project>;
   /** This project's `progressPercentage` audit trail, newest first. */
   listProgressLog(projectId: string): Promise<ProjectProgressLogEntry[]>;
+  /** Hide a project from pickers and the default list; `reason` is required. Reversible with `restore`. */
+  archive(id: string, reason: string, actor: ProjectActor): Promise<Project>;
+  restore(id: string, actor: ProjectActor): Promise<Project>;
+  /**
+   * Permanent delete. Raw — callers must check `getProjectLinks` first
+   * (`deleteProjectIfUnlinked` in `project-lifecycle.ts`); a real backend
+   * enforces this itself with a 409.
+   */
+  remove(id: string, actor: ProjectActor): Promise<void>;
 }
 
 class MockProjectsAdapter implements ProjectsAdapter {
@@ -146,6 +161,40 @@ class MockProjectsAdapter implements ProjectsAdapter {
     // Already newest-first — every entry is unshifted onto the front in
     // `update()` above, so no re-sort needed here.
     return this.progressLog.filter((e) => e.projectId === projectId);
+  }
+
+  async archive(id: string, reason: string, actor: ProjectActor): Promise<Project> {
+    await delay(300);
+    const trimmed = reason.trim();
+    if (!trimmed) throw new Error("Please give a reason for archiving this project.");
+    const project = this.mustFind(id);
+    if (project.archivedAt) throw new Error("This project is already archived.");
+    const updated: Project = {
+      ...project,
+      archivedAt: new Date().toISOString(),
+      archivedBy: actor.id,
+      archivedByName: actor.name,
+      archiveReason: trimmed,
+    };
+    this.projects = this.projects.map((p) => (p.id === id ? updated : p));
+    return updated;
+  }
+
+  async restore(id: string, _actor: ProjectActor): Promise<Project> {
+    await delay(300);
+    const project = this.mustFind(id);
+    if (!project.archivedAt) throw new Error("This project is not archived.");
+    const { archivedAt: _a, archivedBy: _b, archivedByName: _c, archiveReason: _d, ...rest } = project;
+    const updated: Project = { ...rest };
+    this.projects = this.projects.map((p) => (p.id === id ? updated : p));
+    return updated;
+  }
+
+  async remove(id: string, _actor: ProjectActor): Promise<void> {
+    await delay(300);
+    this.mustFind(id);
+    this.projects = this.projects.filter((p) => p.id !== id);
+    this.progressLog = this.progressLog.filter((e) => e.projectId !== id);
   }
 
   private mustFind(id: string): Project {

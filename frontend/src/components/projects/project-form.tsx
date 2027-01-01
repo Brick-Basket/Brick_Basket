@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { FormField } from "@/components/ui/form-field";
 import { useSession } from "@/components/providers/auth-provider";
-import { useCreateProject } from "@/hooks/use-projects";
+import { useCreateProject, useUpdateProject } from "@/hooks/use-projects";
 import { useCustomers } from "@/hooks/use-customers";
 import { assignableStaffDirectory } from "@/lib/auth/mock-users";
 import { PROJECT_STATUS_CONFIG } from "@/components/projects/project-status-config";
@@ -27,35 +27,49 @@ const projectFormSchema = z.object({
   startDate: z.string().optional(),
   expectedCompletionDate: z.string().optional(),
   assignedEngineerId: z.string(),
+}).refine((v) => !v.startDate || !v.expectedCompletionDate || v.expectedCompletionDate >= v.startDate, {
+  path: ["expectedCompletionDate"],
+  message: "Expected completion can't be before the start date",
 });
 
 type ProjectFormValues = z.infer<typeof projectFormSchema>;
 
 /**
- * Create form for the admin Projects module
- * (`claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #1). Create-only for this
- * first pass — editing a project's own fields (status, dates, assigned
- * engineer) happens inline on the detail page via `useUpdateProject`
- * rather than re-opening this form, so there's no `mode`/`project` prop
- * here the way `CustomerForm` has. Deliberately does NOT collect plot
- * size/built-up area/dates/customer as "required" — the reference site
- * bundles a Customer create into this same form (see the audit doc's
- * Part 1 §3), but this app's Contract Management pipeline is the real,
- * rigorous way a Lead becomes a Customer; this form's `customerId` picker
- * only lets you attach an *existing* Customer, so Projects doesn't grow a
- * second, looser way to create one.
+ * Create / edit form for the admin Projects module
+ * (`claude/REFERENCE_SITE_ADMIN_AUDIT.md` gap #1). Edit mode added 1 Jan
+ * 2027 (docs/OPEN_QUESTIONS.md #108): pass `project` to pre-fill it and save
+ * with `useUpdateProject` instead; status and engineer still have their quick
+ * dropdowns on the detail page, this is the way to fix everything else
+ * (name, location, customer, areas, dates).
+ *
+ * `customerLockedReason`: when set, the Customer field is disabled and the
+ * reason shown beneath it — the detail page sets it once any contract,
+ * payment or other record is linked to the project (they carry their own
+ * customer, so changing the project's afterwards would make them disagree).
+ * Deliberately does NOT collect plot size/built-up area/dates/customer as
+ * "required" — the reference site bundles a Customer create into this same
+ * form (see the audit doc's Part 1 §3), but this app's Contract Management
+ * pipeline is the real, rigorous way a Lead becomes a Customer; this form's
+ * `customerId` picker only lets you attach an *existing* Customer, so
+ * Projects doesn't grow a second, looser way to create one.
  */
 export function ProjectForm({
+  project,
+  customerLockedReason,
   onSuccess,
   onCancel,
 }: {
+  project?: Project;
+  customerLockedReason?: string;
   onSuccess: (project: Project) => void;
   onCancel: () => void;
 }) {
+  const mode = project ? "edit" : "create";
   const { session } = useSession();
   const { customers, status: customersStatus } = useCustomers();
   const staff = assignableStaffDirectory();
   const { submit: createProject, status: createStatus, error: createError } = useCreateProject();
+  const { submit: updateProject, status: updateStatus, error: updateError } = useUpdateProject();
 
   const {
     register,
@@ -64,21 +78,38 @@ export function ProjectForm({
   } = useForm<ProjectFormValues>({
     resolver: zodResolver(projectFormSchema),
     defaultValues: {
-      name: "",
-      location: "",
-      customerId: "",
-      status: "planning",
-      plotSizeSqft: "",
-      builtUpAreaSqft: "",
-      startDate: "",
-      expectedCompletionDate: "",
-      assignedEngineerId: "",
+      name: project?.name ?? "",
+      location: project?.location ?? "",
+      customerId: project?.customerId ?? "",
+      status: project?.status ?? "planning",
+      plotSizeSqft: project?.plotSizeSqft !== undefined ? String(project.plotSizeSqft) : "",
+      builtUpAreaSqft: project?.builtUpAreaSqft !== undefined ? String(project.builtUpAreaSqft) : "",
+      startDate: project?.startDate ?? "",
+      expectedCompletionDate: project?.expectedCompletionDate ?? "",
+      assignedEngineerId: project?.assignedEngineerId ?? "",
     },
   });
 
   const onSubmit = async (values: ProjectFormValues) => {
     if (!session) return;
     const actor = { id: session.user.id, name: session.user.name };
+    if (project) {
+      const patch = {
+        name: values.name.trim(),
+        location: values.location.trim(),
+        // A locked customer is left out of the patch entirely, so it can't be changed by accident.
+        ...(customerLockedReason ? {} : { customerId: values.customerId || undefined }),
+        status: values.status,
+        plotSizeSqft: values.plotSizeSqft ? Number(values.plotSizeSqft) : undefined,
+        builtUpAreaSqft: values.builtUpAreaSqft ? Number(values.builtUpAreaSqft) : undefined,
+        startDate: values.startDate || undefined,
+        expectedCompletionDate: values.expectedCompletionDate || undefined,
+        assignedEngineerId: values.assignedEngineerId || undefined,
+      };
+      const updated = await updateProject(project.id, patch, actor);
+      if (updated) onSuccess(updated);
+      return;
+    }
     const created = await createProject(
       {
         name: values.name,
@@ -96,7 +127,8 @@ export function ProjectForm({
     if (created) onSuccess(created);
   };
 
-  const submitting = isSubmitting || createStatus === "loading";
+  const submitting = isSubmitting || createStatus === "loading" || updateStatus === "loading";
+  const formError = mode === "edit" ? updateError : createError;
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-5" noValidate>
@@ -110,8 +142,12 @@ export function ProjectForm({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <FormField label="Customer (optional)" htmlFor="project-customer" hint={customersStatus === "loading" ? "Loading customers…" : "Only existing Customers — convert a Lead first if needed."}>
-          <Select id="project-customer" {...register("customerId")}>
+        <FormField
+          label="Customer (optional)"
+          htmlFor="project-customer"
+          hint={customerLockedReason ?? (customersStatus === "loading" ? "Loading customers…" : "Only existing Customers — convert a Lead first if needed.")}
+        >
+          <Select id="project-customer" disabled={!!customerLockedReason} {...register("customerId")}>
             <option value="">No customer yet</option>
             {customers.map((c) => (
               <option key={c.id} value={c.id}>
@@ -144,8 +180,8 @@ export function ProjectForm({
         <FormField label="Start Date (optional)" htmlFor="project-start-date">
           <Input id="project-start-date" type="date" {...register("startDate")} />
         </FormField>
-        <FormField label="Expected Completion (optional)" htmlFor="project-expected-completion">
-          <Input id="project-expected-completion" type="date" {...register("expectedCompletionDate")} />
+        <FormField label="Expected Completion (optional)" htmlFor="project-expected-completion" error={errors.expectedCompletionDate?.message}>
+          <Input id="project-expected-completion" type="date" invalid={!!errors.expectedCompletionDate} {...register("expectedCompletionDate")} />
         </FormField>
       </div>
 
@@ -160,10 +196,10 @@ export function ProjectForm({
         </Select>
       </FormField>
 
-      {createError && (
+      {formError && (
         <div className="flex items-center gap-2 rounded-md border border-error/30 bg-error/5 px-3 py-2 text-sm text-error">
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
-          {createError}
+          {formError}
         </div>
       )}
 
@@ -173,7 +209,7 @@ export function ProjectForm({
         </Button>
         <Button type="submit" disabled={submitting}>
           {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-          Create Project
+          {mode === "edit" ? "Save Changes" : "Create Project"}
         </Button>
       </div>
     </form>
