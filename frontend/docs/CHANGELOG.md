@@ -1,5 +1,13 @@
 # Changelog
 
+## Backend handover package: documents corrected and security requirements added (1 Jan 2027)
+
+An audit of whether the documents are ready for a backend handover found the handoff files had gone stale and lacked a security specification. Documentation only; no code changed.
+
+Fixed: `BACKEND_CLAUDE_HANDOFF.md` and `BACKEND_ACTION_PLAN.md` now state the real counts (33 adapters, 38 typed domain files, 139 operations on 89 paths, 101 schemas, 107 open questions, 163 tests in 23 files) and no longer say there is no test infrastructure; a screen-name-to-code-name glossary and a handover note were added. `TESTING.md` status updated. `ENVIRONMENT_VARIABLES.md` now lists the planned backend variables. New files: `SECURITY_REQUIREMENTS.md` (OWASP ASVS Level 2 and India DPDP controls) and `handover/README.md` (reading order, known gaps, kickoff prompt), plus the handover plan PDF and Word file in `handover/`.
+
+Not fixed, flagged for the owner: `openapi.yaml` still omits eight modules (planned for phase 0); the repository is public and holds internal material and old zip files; stale `CHANGELOG-1.md` and `OPEN_QUESTIONS-1.md` copies remain.
+
 ## Vercel build fix: one lint error in the phone helper (1 Jan 2027)
 
 The pull request's Vercel build failed ("Failed to compile") on a single lint error, not on any behaviour: in `src/lib/utils/phone.ts`, `nationalDigits` declared `let value = raw.trim()` but never reassigned it, which the `prefer-const` rule treats as an error in a production build (`tsc` and the tests do not run that rule, so neither caught it). It is now `const`. No behaviour change; the phone tests still pass (5/5). The same log also lists warnings (unused `UomSelect`/`normalizeUom` imports in six form files, and an unused eslint-disable in `export-xlsx.ts`); those do not fail the build and are left for a later tidy-up.
