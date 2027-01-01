@@ -21,7 +21,7 @@ Do not use older copies: `docs/CHANGELOG-1.md`, `docs/OPEN_QUESTIONS-1.md` and t
 
 ## What the frontend looks like today (checked 1 Jan 2027)
 
-33 adapter interfaces (the frontend/backend contract, one per module), 38 typed domain files, 89 paths and 139 operations in `openapi.yaml` across 26 resource groups, 8 roles, 107 logged open questions, 163 passing tests in 23 files. Everything runs against in-memory mock data; there is no backend.
+33 adapter interfaces (the frontend/backend contract, one per module), 38 typed domain files, 89 paths and 139 operations in `openapi.yaml` across 26 resource groups, 8 roles, 108 logged open questions, 169 passing tests in 24 files. Everything runs against in-memory mock data; there is no backend.
 
 ## Known gaps, stated plainly
 

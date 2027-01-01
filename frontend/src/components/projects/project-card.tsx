@@ -5,6 +5,7 @@ import Link from "next/link";
 import { MapPin, User, Wallet } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/domain/status-badge";
 import { PROJECT_STATUS_CONFIG } from "@/components/projects/project-status-config";
 import { formatINR, formatDate } from "@/lib/utils/format";
@@ -34,7 +35,7 @@ export function ProjectCard({
   const status = project.status ?? "planning";
 
   return (
-    <Card className="flex flex-col gap-4 p-5">
+    <Card className={"flex flex-col gap-4 p-5" + (project.archivedAt ? " opacity-75" : "")}>
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="font-heading text-lg font-semibold text-ink">{project.name}</p>
@@ -43,7 +44,10 @@ export function ProjectCard({
             {project.location}
           </p>
         </div>
-        <StatusBadge status={status} config={PROJECT_STATUS_CONFIG} />
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          <StatusBadge status={status} config={PROJECT_STATUS_CONFIG} />
+          {project.archivedAt && <Badge variant="warning">Archived</Badge>}
+        </div>
       </div>
 
       <div className="flex flex-col gap-1.5 text-sm text-ink-muted">

@@ -10,6 +10,8 @@ interface ProjectContextValue {
   projects: Project[];
   selected: Project | null;
   setSelectedId: (id: string) => void;
+  /** Re-reads the project list — call after creating, editing, archiving or deleting a project so the selector updates without a reload. */
+  refreshProjects: () => void;
 }
 
 const ProjectContext = React.createContext<ProjectContextValue | null>(null);
@@ -50,7 +52,7 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
   // never fires (and overwrites a just-restored id with the "first
   // project" fallback) before the restore has had its turn.
   const [restoredFromStorage, setRestoredFromStorage] = React.useState(false);
-  const { projects: allProjects, status: projectsStatus } = useProjects();
+  const { projects: allProjects, status: projectsStatus, refetch: refreshProjects } = useProjects();
   const { customerId } = useCustomerLink();
 
   const projects = React.useMemo(() => {
@@ -61,7 +63,10 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
       // so showing them leaked other people's work into a customer's portal.
       return allProjects.filter((p) => !!p.customerId && p.customerId === customerId);
     }
-    return allProjects;
+    // Archived projects (docs/OPEN_QUESTIONS.md #108) drop out of the staff
+    // selector; they stay visible to the customer they belong to, and in every
+    // historical record that references them.
+    return allProjects.filter((p) => !p.archivedAt);
   }, [session, allProjects, customerId]);
 
   // One-time restore per signed-in user. Re-runs if `session.user.id`
@@ -152,7 +157,7 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
   // selected project (see that file's own fix). `useMemo` here means the
   // context value itself only changes when one of its three fields
   // actually does.
-  const value = React.useMemo(() => ({ projects, selected, setSelectedId }), [projects, selected, setSelectedId]);
+  const value = React.useMemo(() => ({ projects, selected, setSelectedId, refreshProjects }), [projects, selected, setSelectedId, refreshProjects]);
 
   return <ProjectContext.Provider value={value}>{children}</ProjectContext.Provider>;
 }

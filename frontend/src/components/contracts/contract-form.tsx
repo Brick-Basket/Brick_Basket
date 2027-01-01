@@ -194,7 +194,7 @@ export function ContractForm({
         <FormField label="Project (optional)" htmlFor="contract-project" hint="Link this contract to a project once one has been assigned.">
           <Select id="contract-project" disabled={mode === "edit"} {...register("projectId")}>
             <option value="">No project yet</option>
-            {projects.map((p) => (
+            {projects.filter((p) => !p.archivedAt || p.id === contract?.projectId).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name} — {p.location}
               </option>

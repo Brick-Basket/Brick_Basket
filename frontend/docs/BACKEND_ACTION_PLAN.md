@@ -12,7 +12,7 @@ Every phase below names its exit criteria and the doc(s) to consult for detail. 
 
 1. Read `docs/BACKEND_CLAUDE_HANDOFF.md` in full, start to finish — it's written specifically so this is the only doc you need before opening anything else.
 2. Read the owner's own original requirement documents (named in that doc's §3 — the Master Frontend Prompt, the Requirements Reconciliation Report, the Owner Requirements Screenshots) directly. The handoff doc summarizes them; it never replaces them as the source of truth.
-3. Read `docs/OPEN_QUESTIONS.md` in full (107 entries as of 1 Jan 2027; triaged in the handover plan, section 8). Sort them into three buckets before writing any code:
+3. Read `docs/OPEN_QUESTIONS.md` in full (108 entries as of 1 Jan 2027; triaged in the handover plan, section 8). Sort them into three buckets before writing any code:
    - **Blocking** — a real decision is needed before the relevant module can be built at all (the standout example: §6 Authentication is "entirely unconfirmed," `docs/OPEN_QUESTIONS.md` #7 — no password strategy, no session shape, nothing to build against yet).
    - **Safe-to-proceed-provisionally** — the frontend already made a reasonable interim call (e.g. most `docs/VALIDATION_RULES.md` rules) and building against it now, flagged the same way, is lower-risk than blocking on it.
    - **Deferred** — genuinely fine to leave open past initial launch (e.g. #17's placeholder production domain).
@@ -88,7 +88,7 @@ These don't belong to any one module, so they're easy to under-build if left imp
 
 ## Phase 5 — Testing
 
-`docs/TESTING.md` is honest that **no component or browser end-to-end tests exist in this repository** — 23 existing test files (163 tests) cover pure math, the REST-client foundation, and 11 named adapter workflows against the mock, and that's the actual ceiling of pre-built test coverage. This is genuinely new ground for whoever builds the backend, not a gap to blame on the frontend build:
+`docs/TESTING.md` is honest that **no component or browser end-to-end tests exist in this repository** — 24 existing test files (169 tests) cover pure math, the REST-client foundation, and 11 named adapter workflows against the mock, and that's the actual ceiling of pre-built test coverage. This is genuinely new ground for whoever builds the backend, not a gap to blame on the frontend build:
 
 1. Stand up a real integration-test suite against the actual backend (not the mock) for at least the same 11 workflows `docs/TESTING.md` already names for the mock (Contract accept/decline, Requisition approve/reject, RFQ→comparison→finalize, PO's two-level approval, Store MR's full lifecycle, the three DPR/Schedule interactions, GRN's receipt constraints, MRC issue/response, Cost-to-Complete's core derivation) — these are the workflows most likely to have a real bug the mock's simplicity hid.
 2. Add authorization tests specifically: for each `PermissionKey`, confirm a request without it gets `403`, and for customer-scoping, confirm cross-customer access genuinely fails (Phase 1, step 4) — these are exactly the two things a mock adapter architecturally cannot test, since it never enforced them.
@@ -114,7 +114,7 @@ This is intentionally its own phase, separate from Phase 2, because — unlike e
 2. Confirm `docs/ENVIRONMENT_VARIABLES.md` is current for the real deployment (production API base URL, the real domain replacing the current placeholder per `docs/OPEN_QUESTIONS.md` #17, any secrets — none exist in the frontend today and none should be added as `NEXT_PUBLIC_*`).
 3. Run the Phase 5 test suite against a production-like environment, not just locally.
 4. Sign off the Phase 4 Integration Checklist one final time in the actual production configuration.
-5. Update `docs/CHANGELOG.md` and `docs/OPEN_QUESTIONS.md` with the outcome of every question this build resolved — close them out explicitly rather than leaving them stale once the real answer exists. This is the same discipline the frontend build held itself to throughout (every one of its 107 open questions is logged rather than silently assumed); the backend build inherits that discipline, it doesn't get a pass on it.
+5. Update `docs/CHANGELOG.md` and `docs/OPEN_QUESTIONS.md` with the outcome of every question this build resolved — close them out explicitly rather than leaving them stale once the real answer exists. This is the same discipline the frontend build held itself to throughout (every one of its 108 open questions is logged rather than silently assumed); the backend build inherits that discipline, it doesn't get a pass on it.
 
 ---
 

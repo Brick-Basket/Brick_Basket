@@ -89,6 +89,8 @@ export type PermissionKey =
   | "site_updates:write"
   | "projects:read"
   | "projects:write"
+  | "projects:archive"
+  | "projects:delete"
   | "staff:read"
   | "staff:write"
   | "reports:read"
@@ -148,6 +150,8 @@ export const ROLE_PERMISSIONS: Record<Role, PermissionKey[]> = {
     "site_updates:write",
     "projects:read",
     "projects:write",
+    "projects:archive",
+    "projects:delete",
     "staff:read",
     "staff:write",
     "reports:read",

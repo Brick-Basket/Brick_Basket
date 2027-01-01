@@ -1,5 +1,19 @@
 # Changelog
 
+## Projects: full edit, archive / restore, and guarded delete (1 Jan 2027)
+
+The Projects screen had no way to delete a project and no way to edit most of its details. Both were real gaps, and both are now closed. Decisions are recorded as Open Question #108.
+
+**Edit Project.** The project page has an "Edit Project" button (and an "Edit" button on the Technical Specs card) that opens one form for every detail: name, location, customer, status, engineer, plot size, built-up area, start date and expected completion. This works for projects created from an accepted contract too, so Plot Size, Built-up Area, Start Date and Expected Completion can now be filled in there. Once any record (contract, payment, invoice, requisition and so on) is linked to the project, the Customer field is locked so records cannot end up under the wrong customer. The expected completion date cannot be before the start date.
+
+**Archive and Restore.** Admin-only. Archiving asks for a reason, hides the project from the project selector, the default Projects list and the contract form's project picker, and keeps all its records and history. The Projects list has an "Include archived" checkbox; an archived project shows an "Archived" badge and a banner with the date, person and reason, and can be restored at any time. Archiving is not a status, so the project's own status is untouched. Customers still see their own archived projects.
+
+**Delete.** Admin-only, and only when nothing at all is linked to the project (21 kinds of record are checked). Otherwise the dialog lists what is linked and points to Archive instead. When nothing is linked the admin must type the project name to confirm. The real backend must answer `DELETE /api/projects/:id` with 409 when anything references the project.
+
+New permissions: `projects:archive` and `projects:delete` (admin only; now 58 permission keys). New files: `project-lifecycle.ts`, `use-project-lifecycle.ts`, `project-lifecycle-dialogs.tsx` and a 6-test suite. The project selector now refreshes right after a project is created or edited.
+
+Verified: typecheck clean; 169 tests pass in 24 files (163 before). Not verified in a browser: the running local dev server did not pick up changes made from the assistant's side, so the buttons should be checked once the dev server is restarted or on the Vercel preview. Lint could not finish on the mounted drive inside the time limit.
+
 ## Backend handover package: documents corrected and security requirements added (1 Jan 2027)
 
 An audit of whether the documents are ready for a backend handover found the handoff files had gone stale and lacked a security specification. Documentation only; no code changed.

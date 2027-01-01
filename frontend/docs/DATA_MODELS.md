@@ -1053,6 +1053,7 @@ Not owner-confirmed, tracked in `docs/OPEN_QUESTIONS.md`: file size/type limits 
 | `plotSizeSqft` / `builtUpAreaSqft` | `number` | no | **added in the Projects-module pass** — technical specs, admin-entered at creation |
 | `startDate` / `expectedCompletionDate` | `string` (`YYYY-MM-DD`) | no | **added in the Projects-module pass** |
 | `assignedEngineerId` | `string` | no | **added in the Projects-module pass** — a staff id from `assignableStaffDirectory()` (`src/lib/auth/mock-users.ts`); `undefined` means unassigned |
+| `archivedAt` / `archivedBy` / `archivedByName` / `archiveReason` | `string` | no | **added in the project edit/archive pass (OQ #108).** Set together by Archive, cleared together by Restore. Archive is a flag, not a `status` value: an archived project keeps its status. `archiveReason` is required when archiving. Archived projects stay in `GET /api/projects` (so names resolve everywhere) and are hidden only by the staff project selector, the default Projects list and the contract form picker |
 
 **`CreateProjectInput`** (new, Projects-module pass) — `{ name, location, customerId?, status?, plotSizeSqft?, builtUpAreaSqft?, startDate?, expectedCompletionDate?, assignedEngineerId? }`. Only `name`/`location` are required; everything else can be filled in later from the detail page.
 
