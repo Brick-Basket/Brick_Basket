@@ -1,5 +1,9 @@
 # Changelog
 
+## Vercel build fix: one lint error in the phone helper (1 Jan 2027)
+
+The pull request's Vercel build failed ("Failed to compile") on a single lint error, not on any behaviour: in `src/lib/utils/phone.ts`, `nationalDigits` declared `let value = raw.trim()` but never reassigned it, which the `prefer-const` rule treats as an error in a production build (`tsc` and the tests do not run that rule, so neither caught it). It is now `const`. No behaviour change; the phone tests still pass (5/5). The same log also lists warnings (unused `UomSelect`/`normalizeUom` imports in six form files, and an unused eslint-disable in `export-xlsx.ts`); those do not fail the build and are left for a later tidy-up.
+
 ## Cash & Bank Overview audited end to end; "today" now uses the local date (1 Jan 2027)
 
 Owner's opening-bank-balance question is closed: the ₹18,50,000 / ₹8,25,000 / ₹5,75,000 figures on the reference card were examples of the layout, so no opening balance is built and the bank tile stays bank received minus bank paid. Asked to make sure everything is connected and the overview calculates correctly, the whole chain was checked.

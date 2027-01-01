@@ -13,7 +13,7 @@ const NATIONAL_LENGTH = 10;
 
 /** Digits of the national (10-digit) part of whatever the user typed/pasted. */
 export function nationalDigits(raw: string): string {
-  let value = raw.trim();
+  const value = raw.trim();
   let digits: string;
   if (value.startsWith("+")) {
     digits = value.replace(/\D/g, "");
