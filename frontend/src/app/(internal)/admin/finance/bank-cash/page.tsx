@@ -21,7 +21,7 @@ import { BankCashOverview } from "@/components/bank/bank-cash-overview";
 import { CashBalanceForm } from "@/components/bank/cash-balance-form";
 import { CashBalanceList } from "@/components/bank/cash-balance-list";
 import { computeOverview, filterLedger, ledgerRowToExportRecord, sortLedger, type LedgerFilter, type LedgerRow, type LedgerSortKey } from "@/lib/utils/bank-cash-ledger";
-import { formatDate } from "@/lib/utils/format";
+import { formatDate, todayLocalIso } from "@/lib/utils/format";
 import type { BankTransaction } from "@/types/domain/bank-transaction";
 
 const PAGE_SIZE = 10;
@@ -74,7 +74,7 @@ function AdminBankCashContent() {
     setPage(1);
   };
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocalIso();
   // The overview is company-wide (cash and bank accounts belong to the business) — it ignores the search/chip/project filters.
   const overview = useMemo(() => (data ? computeOverview(data.rows, data.cashAdditions, today) : null), [data, today]);
   const visible = useMemo(() => (data ? sortLedger(filterLedger(data.rows, filters), sort.by, sort.dir) : []), [data, filters, sort]);

@@ -1,5 +1,22 @@
 # Changelog
 
+## Cash & Bank Overview audited end to end; "today" now uses the local date (1 Jan 2027)
+
+Owner's opening-bank-balance question is closed: the ₹18,50,000 / ₹8,25,000 / ₹5,75,000 figures on the reference card were examples of the layout, so no opening balance is built and the bank tile stays bank received minus bank paid. Asked to make sure everything is connected and the overview calculates correctly, the whole chain was checked.
+
+| Checked | Result |
+|---|---|
+| Overview maths against a mixed ledger (linked receipts and payments in bank and cash, a manual entry that replaces a payment's row, manual received and paid rows, cash additions, today's movements) | Correct. Cash, Bank, Receipts, Payments, Available and the Today line all agree, and Available = Receipts − Payments + cash added by hand. |
+| Overview vs chips, search and Project selector | The tiles ignore them (company-wide); only the table follows them. Now covered by a test. |
+| Live: ₹10,000 customer receipt in Cash (Payments & Receipts) | Cash +10,000, Receipts +10,000, Available +10,000, Bank unchanged, Today received 2,500 → 12,500. |
+| Live: ₹5,000 vendor payment by UPI | Bank −5,000, Payments +5,000, Available −5,000, Cash unchanged, Today paid ₹5,000. |
+
+One real defect found and fixed: "today" (the bank tile's Today line, and the default date on Add Entry and Add Cash Balance) was taken from UTC, so between 00:00 and 05:30 in India it showed yesterday. A new `todayLocalIso()` helper in `format.ts` uses the local calendar day. Other forms in the app still use the UTC date for their default date; this was not changed in this pass.
+
+Files: `format.ts`, `bank-cash/page.tsx`, `bank-transaction-form.tsx`, `cash-balance-form.tsx`, `bank-cash-ledger.test.ts`.
+
+Checks: `tsc --noEmit` clean; bank-cash-ledger tests 11/11 (3 new: the mixed-ledger reconciliation, overview independent of filters, local date). Open questions: OPEN_QUESTIONS #106(d) now closed (example figures only).
+
 ## Bank & Cash: manual entries can now be money received, not only paid (1 Jan 2027)
 
 Follow-up to the Bank & Cash round (OPEN_QUESTIONS #106a): the owner's list allows receipts that have no customer contract behind them (bank interest, a refund from a vendor, a material sale, an advance), so Add Entry now takes either direction.

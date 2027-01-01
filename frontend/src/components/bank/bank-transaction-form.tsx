@@ -16,7 +16,7 @@ import { useCreateBankTransaction, useUpdateBankTransaction } from "@/hooks/use-
 import { usePayments } from "@/hooks/use-payments";
 import { useProjects } from "@/hooks/use-projects";
 import { useProjectContext } from "@/components/providers/project-provider";
-import { formatINR } from "@/lib/utils/format";
+import { formatINR, todayLocalIso } from "@/lib/utils/format";
 import type { BankCashDirection, BankTransaction } from "@/types/domain/bank-transaction";
 
 const bankFormSchema = z.object({
@@ -80,7 +80,7 @@ export function BankTransactionForm({
       paymentId: transaction?.paymentId ?? "",
       direction: transaction?.direction ?? "paid",
       mode: transaction?.mode ?? "bank",
-      transactionDate: transaction?.transactionDate ?? new Date().toISOString().slice(0, 10),
+      transactionDate: transaction?.transactionDate ?? todayLocalIso(),
       partyOrVendorCode: transaction?.partyOrVendorCode ?? "",
       paymentAmount: transaction?.paymentAmount ?? 0,
       invoiceNumber: transaction?.invoiceNumber ?? "",

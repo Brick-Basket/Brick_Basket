@@ -1,5 +1,6 @@
 "use client";
 
+import { todayLocalIso } from "@/lib/utils/format";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -30,7 +31,7 @@ export function CashBalanceForm({ onCancel, onSuccess }: { onCancel: () => void;
     formState: { errors, isSubmitting },
   } = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: { date: new Date().toISOString().slice(0, 10), amount: undefined as unknown as number, source: "", notes: "" },
+    defaultValues: { date: todayLocalIso(), amount: undefined as unknown as number, source: "", notes: "" },
   });
 
   const onSubmit = async (v: Values) => {
